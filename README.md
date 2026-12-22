@@ -75,6 +75,7 @@ teams chats -n 20
 teams channels [filter]
 teams messages <conversation> -n 30 [--thread ROOT]
 teams calendar [--from today] [--days 7] [--timezone Europe/Lisbon] [--limit 100]
+teams presence status
 ```
 
 Add `--json` to any read command for structured output. Conversation IDs come from `teams chats` and `teams channels`; `teams messages` also accepts a Teams deep link. `teams auth status` checks the cached sign-in and reports the discovered region and chat service without printing tokens, making network calls only when the cache needs renewal.
@@ -152,6 +153,35 @@ func main() {
 The package is read-only by construction: data calls are fixed GET operations and there is no generic request or write method. That matters because the first-party Teams token carries broader pre-authorized scopes than a dedicated read-only app.
 
 Only data the signed-in account can access is returned. The chat and `authz` services are undocumented Teams client APIs and can change without notice; `teams auth status` and clear errors show when Microsoft changes paths. Conditional Access can still refuse device-code sign-in or a particular service.
+
+## Presence
+
+Presence is a small layer over the same session and token store, so a service can hold a status without duplicating auth or HTTP code:
+
+```go
+client := teams.NewClient(teams.DefaultConfig())
+session := client.NewPresenceSession("my-device-id")
+
+state := teams.PresenceState{
+	Availability: teams.PresenceAvailable,
+	Activity:     teams.ActivityAvailable,
+}
+if err := session.Heartbeat(ctx, state); err != nil {
+	return err
+}
+
+current, err := client.Presence(ctx)
+
+client.SetPreferredPresence(ctx, teams.PresenceState{Availability: teams.PresenceAway})
+client.ClearPreferredPresence(ctx)
+```
+
+- `PresenceSession.Heartbeat` registers the device endpoint and reports it active. Call it on the service's normal tick (about every 30 seconds) to hold the status.
+- `Client.Presence` reads the current availability, activity, preferred override and out-of-office flag.
+- `SetPreferredPresence` / `ClearPreferredPresence` set or clear the app-level override such as Away or Offline.
+- Keep scheduling policy outside the SDK. A service implements a small `PresencePolicy` (for example working hours, out-of-office pause or a fixed status) that decides the desired `PresenceState`; the SDK only applies it. A static or scripted policy is then just another plugin, not a special simulate mode.
+
+The homelab presence service can move from its own HTTP code to `PresenceSession` and `SetPreferredPresence` while keeping its working-hours policy, health checks and telemetry in the service. `teams presence status` gives the same read from the CLI.
 
 ## Client identity, pacing and diagnostics
 

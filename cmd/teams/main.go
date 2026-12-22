@@ -30,7 +30,7 @@ func loginCommand(ctx context.Context) int {
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "usage: teams login|auth status|chats|channels|messages|calendar|version")
+	fmt.Fprintln(w, "usage: teams login|auth status|chats|channels|messages|calendar|presence status|version")
 }
 
 func run(ctx context.Context, args []string) int {
@@ -51,6 +51,8 @@ func run(ctx context.Context, args []string) int {
 		return messagesCommand(ctx, args[1:])
 	case "calendar":
 		return calendarCommand(ctx, args[1:])
+	case "presence":
+		return presenceCommand(ctx, args[1:])
 	case "version", "--version":
 		fmt.Fprintln(stdout, version)
 		return 0

@@ -9,6 +9,7 @@ const (
 	DefaultMaxResponse = 16 << 20
 	AudienceSpaces     = "https://api.spaces.skype.com"
 	AudienceGraph      = "https://graph.microsoft.com"
+	AudiencePresence   = "https://presence.teams.microsoft.com"
 
 	DefaultChatLimit     = 50
 	DefaultMessageLimit  = 50
@@ -18,11 +19,12 @@ const (
 	maxPageSize          = 200
 	calendarPageSize     = 100
 
-	defaultGraphBase  = "https://graph.microsoft.com/v1.0"
-	defaultAuthzURL   = "https://authsvc.teams.microsoft.com/v1.0/authz"
-	defaultTokenBase  = "https://login.microsoftonline.com/%s/oauth2/v2.0/token"
-	defaultDeviceBase = "https://login.microsoftonline.com/%s/oauth2/v2.0/devicecode"
-	scopeSuffix       = "/.default openid profile offline_access"
+	defaultGraphBase    = "https://graph.microsoft.com/v1.0"
+	defaultAuthzURL     = "https://authsvc.teams.microsoft.com/v1.0/authz"
+	defaultPresenceBase = "https://presence.teams.microsoft.com/v1/me"
+	defaultTokenBase    = "https://login.microsoftonline.com/%s/oauth2/v2.0/token"
+	defaultDeviceBase   = "https://login.microsoftonline.com/%s/oauth2/v2.0/devicecode"
+	scopeSuffix         = "/.default openid profile offline_access"
 
 	formClientID     = "client_id"
 	formGrantType    = "grant_type"

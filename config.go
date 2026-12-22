@@ -18,6 +18,7 @@ type Config struct {
 	DeviceURL        string
 	AuthzURL         string
 	GraphBase        string
+	PresenceBase     string
 	TimeZone         string
 	Credentials      string
 	Identity         ClientIdentity
@@ -60,6 +61,7 @@ func DefaultConfig() Config {
 		ClientID:      DefaultClientID,
 		Tenant:        DefaultTenant,
 		GraphBase:     defaultGraphBase,
+		PresenceBase:  defaultPresenceBase,
 		TimeZone:      envOr("TEAMS_TIMEZONE", localTimeZone()),
 		Credentials:   os.Getenv("TEAMS_CREDENTIALS"),
 		Identity:      DefaultIdentity(),
@@ -123,6 +125,7 @@ func (c Config) withDefaults() Config {
 	}
 	setDefault(&c.AuthzURL, defaultAuthzURL)
 	setDefault(&c.GraphBase, d.GraphBase)
+	setDefault(&c.PresenceBase, d.PresenceBase)
 	setDefault(&c.TimeZone, d.TimeZone)
 	setDefault(&c.Credentials, d.Credentials)
 	if c.Diagnostics == nil {
