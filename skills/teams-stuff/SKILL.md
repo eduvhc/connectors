@@ -37,6 +37,7 @@ description: Read Microsoft Teams chats, channels, messages, threads and calenda
    teams messages --json <conversation-or-team-link> -n 30
    teams messages --json <channel-id> -n 30 --thread <root-id>
    teams calendar --json --from today --days 7
+   teams presence status --json
    ```
 
    Data is on stdout; errors are on stderr. `chats` and `channels` give the conversation IDs accepted by `messages`; `messages` also accepts a Teams deep link. Use `--from`, `--days`, `--timezone` and `--limit` for calendar windows.

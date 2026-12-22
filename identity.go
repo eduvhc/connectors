@@ -93,6 +93,12 @@ func (i ClientIdentity) jsonHeaders() map[string]string {
 	return headers
 }
 
+func (i ClientIdentity) authorizedHeaders(token string) map[string]string {
+	headers := i.baseHeaders()
+	headers[headerAuthorization] = "Bearer " + token
+	return headers
+}
+
 func (i ClientIdentity) bearerHeaders(token string) map[string]string {
 	headers := i.jsonHeaders()
 	headers[headerAuthorization] = "Bearer " + token

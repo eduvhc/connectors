@@ -1,6 +1,6 @@
 # teams-stuff
 
-A small read-only Go SDK and CLI for Microsoft Teams using your own account. Read chats, channels, messages, threads and calendar from a terminal or from Go, with no Entra app registration, admin consent, browser automation or running Teams desktop app.
+A small Go SDK and CLI for Microsoft Teams using your own account. Read chats, channels, messages, threads and calendar, and hold or override presence, from a terminal or from Go, with no Entra app registration, admin consent, browser automation or running Teams desktop app.
 
 It signs in with Microsoft's device-code flow through the Teams desktop client ID, stores the refresh token locally with mode `0600`, and mints per-service tokens from it. Chats, messages and threads come from the Teams chat service; channels and calendar come from Microsoft Graph with the Teams client's existing grant. The endpoint map and permission findings are in [docs/api.md](docs/api.md).
 
@@ -150,7 +150,7 @@ func main() {
 }
 ```
 
-The package is read-only by construction: data calls are fixed GET operations and there is no generic request or write method. That matters because the first-party Teams token carries broader pre-authorized scopes than a dedicated read-only app.
+Teams content is read-only by construction: chat, channel, message and calendar calls are fixed GET operations, with no generic request method and no send, edit, delete, react or mark-read operation. Presence adds only the typed device heartbeat and preferred-status override calls. That matters because the first-party Teams token carries broader pre-authorized scopes than a dedicated app.
 
 Only data the signed-in account can access is returned. The chat and `authz` services are undocumented Teams client APIs and can change without notice; `teams auth status` and clear errors show when Microsoft changes paths. Conditional Access can still refuse device-code sign-in or a particular service.
 
@@ -171,17 +171,25 @@ if err := session.Heartbeat(ctx, state); err != nil {
 }
 
 current, err := client.Presence(ctx)
+if err != nil {
+	return err
+}
 
-client.SetPreferredPresence(ctx, teams.PresenceState{Availability: teams.PresenceAway})
-client.ClearPreferredPresence(ctx)
+preferred := teams.PresenceState{Availability: teams.PresenceAway, Activity: teams.ActivityAway}
+if err := client.SetPreferredPresence(ctx, preferred); err != nil {
+	return err
+}
+if err := client.ClearPreferredPresence(ctx); err != nil {
+	return err
+}
 ```
 
 - `PresenceSession.Heartbeat` registers the device endpoint and reports it active. Call it on the service's normal tick (about every 30 seconds) to hold the status.
 - `Client.Presence` reads the current availability, activity, preferred override and out-of-office flag.
-- `SetPreferredPresence` / `ClearPreferredPresence` set or clear the app-level override such as Away or Offline.
-- Keep scheduling policy outside the SDK. A service implements a small `PresencePolicy` (for example working hours, out-of-office pause or a fixed status) that decides the desired `PresenceState`; the SDK only applies it. A static or scripted policy is then just another plugin, not a special simulate mode.
+- `SetPreferredPresence` / `ClearPreferredPresence` set or clear the app-level override such as Away or Offline. Clearing sends an empty PUT body.
+- Keep scheduling policy outside the SDK through `PresencePolicy`: implement `Decide(ctx, current, now)` returning a `PresenceAction` with the heartbeat state, preferred override or clear flag, and call `PresenceController.Step` on each tick. `StaticPresencePolicy` is the built-in static plugin; working-hours or my-schedule policies are normal alternatives.
 
-The homelab presence service can move from its own HTTP code to `PresenceSession` and `SetPreferredPresence` while keeping its working-hours policy, health checks and telemetry in the service. `teams presence status` gives the same read from the CLI.
+The homelab presence service can move from its own HTTP code to `PresenceController` and `PresenceSession` while keeping its working-hours policy, health checks and telemetry in the service. `teams presence status` gives the same read from the CLI.
 
 ## Client identity, pacing and diagnostics
 
@@ -219,12 +227,13 @@ The package is layered around a small core:
 | File | Layer |
 | --- | --- |
 | `identity.go`, `defaults.go`, `config.go` | Profile and configuration: headers, identity, limits, timeouts, environment |
-| `session.go` | Kernel: token store and locking, HTTP transport, pacing, cookies, auth and request lifecycle |
+| `session.go`, `auth.go`, `transport.go`, `token_store.go` | Kernel split by responsibility: session wiring, auth flows, HTTP transport, token store and locking |
 | `login.go` | Onboarding: device-code sign-in |
 | `chat.go`, `graph.go` | Protocol adapters for Teams chat endpoints and Microsoft Graph |
+| `presence_types.go`, `presence.go`, `presence_controller.go` | Presence types, transport, device session and policy/plugin controller |
 | `client.go`, `models.go` | Public SDK surface and data models |
 | `telemetry.go` | Optional OpenTelemetry observability layer |
-| `cmd/teams/` | CLI layer over the SDK |
+| `cmd/teams/` | CLI layer over the SDK, one file per command |
 
 Each layer depends inward on the session; adding a protocol adapter or transport does not change the CLI commands. The CLI only calls `InitTelemetry` once in `main`.
 

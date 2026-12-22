@@ -16,7 +16,7 @@ type graphPage[T any] struct {
 
 func (c *Client) Teams(ctx context.Context) ([]Team, error) {
 	var teams []Team
-	target := c.session.cfg.GraphBase + "/me/joinedTeams?$select=id,displayName,description"
+	target := c.session.cfg.GraphBase + "/me/joinedTeams?" + querySelect + "=" + graphTeamsSelect
 	for target != "" {
 		body, err := c.session.graphGet(ctx, target)
 		if err != nil {
@@ -42,7 +42,7 @@ func (c *Client) Channels(ctx context.Context) ([]Channel, error) {
 	}
 	var channels []Channel
 	for _, team := range teams {
-		target := c.session.cfg.GraphBase + "/teams/" + url.PathEscape(team.ID) + "/channels?$select=id,displayName,description,membershipType,webUrl"
+		target := c.session.cfg.GraphBase + "/teams/" + url.PathEscape(team.ID) + "/channels?" + querySelect + "=" + graphChannelsSelect
 		for target != "" {
 			body, err := c.session.graphGet(ctx, target)
 			if err != nil {
@@ -106,11 +106,11 @@ func (c *Client) Calendar(ctx context.Context, options CalendarOptions) ([]Calen
 	}
 	limit := clampLimit(options.Limit, DefaultCalendarLimit)
 	query := url.Values{}
-	query.Set("startDateTime", from.UTC().Format("2006-01-02T15:04:05Z"))
-	query.Set("endDateTime", until.UTC().Format("2006-01-02T15:04:05Z"))
-	query.Set("$select", "id,subject,start,end,organizer,location,onlineMeeting,isAllDay,showAs,responseStatus,webLink,bodyPreview")
-	query.Set("$orderby", "start/dateTime")
-	query.Set("$top", strconv.Itoa(min(limit, calendarPageSize)))
+	query.Set(queryStartDateTime, from.UTC().Format(graphDateTimeFormat))
+	query.Set(queryEndDateTime, until.UTC().Format(graphDateTimeFormat))
+	query.Set(querySelect, graphCalendarSelect)
+	query.Set(queryOrderBy, graphCalendarOrder)
+	query.Set(queryTop, strconv.Itoa(min(limit, calendarPageSize)))
 	target := c.session.cfg.GraphBase + "/me/calendarView?" + query.Encode()
 	var events []CalendarEvent
 	for target != "" && len(events) < limit {

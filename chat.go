@@ -82,10 +82,10 @@ func resolveNextLink(link, base string) string {
 }
 
 func conversationKind(id string) string {
-	if strings.Contains(id, "@thread.tacv2") || strings.Contains(id, "@thread.skype") {
+	if strings.Contains(id, channelThreadSuffix) || strings.Contains(id, legacyChannelThreadSuffix) {
 		return "channel"
 	}
-	if strings.HasPrefix(id, "19:") {
+	if strings.HasPrefix(id, chatIDPrefix) {
 		return "chat"
 	}
 	return "other"
@@ -161,9 +161,9 @@ func (c *Client) conversations(ctx context.Context, limit int, kind string) ([]C
 		pageSize = limit
 	}
 	query := url.Values{}
-	query.Set("view", "msnp24Equivalent")
-	query.Set("pageSize", strconv.Itoa(pageSize))
-	query.Set("startTime", "1")
+	query.Set(queryView, chatView)
+	query.Set(queryPageSize, strconv.Itoa(pageSize))
+	query.Set(queryStartTime, "1")
 	target := skype.ChatBase + "/v1/users/ME/conversations?" + query.Encode()
 	var out []Conversation
 	for len(out) < limit && target != "" {
@@ -207,12 +207,12 @@ func (c *Client) Messages(ctx context.Context, conversationID string, options Me
 	headers := c.session.cfg.Identity.chatHeaders(skype.SkypeToken)
 	targetID := conversationID
 	if options.ThreadRoot != "" {
-		targetID += ";messageid=" + options.ThreadRoot
+		targetID += threadMessageSeparator + options.ThreadRoot
 	}
 	query := url.Values{}
-	query.Set("view", "msnp24Equivalent")
-	query.Set("pageSize", strconv.Itoa(min(limit, maxPageSize)))
-	query.Set("startTime", "1")
+	query.Set(queryView, chatView)
+	query.Set(queryPageSize, strconv.Itoa(min(limit, maxPageSize)))
+	query.Set(queryStartTime, "1")
 	target := skype.ChatBase + "/v1/users/ME/conversations/" + url.PathEscape(targetID) + "/messages?" + query.Encode()
 	var messages []Message
 	for len(messages) < limit && target != "" {
