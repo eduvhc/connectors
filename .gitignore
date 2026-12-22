@@ -1,0 +1,5 @@
+/teams
+/cmd/teams/teams
+*.test
+token.json
+token.lock
