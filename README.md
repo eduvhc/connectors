@@ -16,6 +16,21 @@ Or from a checkout:
 go run ./cmd/teams login
 ```
 
+## Authentication and automatic renewal
+
+`teams login` runs Microsoft's device-code flow once: open the printed URL, enter the code and approve with the Teams account. It stores a FOCI refresh token in `token.json` with mode `0600`.
+
+After that, every command renews itself lazily:
+
+- Per-service access tokens (Teams spaces and Graph) and the `authz` Skype session/region are cached with their expiry. A command uses the cache while the token has more than five minutes left; it contacts Microsoft only when a token is missing or about to expire.
+- A refresh redeems the refresh token for that one service, saves the rotated refresh token atomically and reuses the new access token. There is no daemon, cron, startup ping, heartbeat or background polling: when you are not running `teams`, it makes zero requests.
+- Returning after a week is fine: the next command refreshes once if the hour-long access token expired and continues without a new login.
+- Concurrent commands are serialized by `token.lock`, so two processes do not redeem the same rotating refresh token or lose a rotation.
+- Microsoft controls the refresh token's own lifetime and any Conditional Access sign-in frequency or revocation. While it remains valid, renewal is silent. If Microsoft rejects it, the command exits with a clear error and `teams auth status --json` reports `"needsLogin": true`; run `teams login` once more to approve a new code.
+- Calendar commands talk only to Graph (plus the token endpoint when its token expires); chat/channel commands reuse the cached `authz` session so they do not call the Teams service for discovery on every invocation.
+
+For AI agents, read commands never prompt. Use `--json` on `chats`, `channels`, `messages`, `calendar` and `auth status`; data goes to stdout, errors to stderr. `auth status --json` includes `signedIn`, `needsLogin` and `renewsAutomatically`, so an agent can tell whether to call `teams login` interactively or just continue. Set `TEAMS_DATA_DIR` to isolate an agent's sign-in store.
+
 ## CLI
 
 ```bash
@@ -27,7 +42,7 @@ teams messages <conversation> -n 30 [--thread ROOT]
 teams calendar [--from today] [--days 7] [--timezone Europe/Lisbon] [--limit 100]
 ```
 
-Add `--json` to any read command for structured output. Conversation IDs come from `teams chats` and `teams channels`; `teams messages` also accepts a Teams deep link. `teams auth status` checks each service and reports the discovered region and chat service without printing tokens.
+Add `--json` to any read command for structured output. Conversation IDs come from `teams chats` and `teams channels`; `teams messages` also accepts a Teams deep link. `teams auth status` checks the cached sign-in and reports the discovered region and chat service without printing tokens, making network calls only when the cache needs renewal.
 
 State lives in `~/.local/state/teams-stuff` on a workstation, or `/data` in a container; `TEAMS_DATA_DIR` overrides it. `TEAMS_TIMEZONE` sets the default calendar time zone. Do not copy a token between machines.
 

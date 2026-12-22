@@ -354,6 +354,13 @@ type CachedToken struct {
 	Scope       string  `json:"scope,omitempty"`
 }
 
+type CachedSkypeSession struct {
+	SkypeToken string  `json:"skype_token"`
+	ExpiresAt  float64 `json:"expires_at"`
+	Region     string  `json:"region,omitempty"`
+	ChatBase   string  `json:"chat_service,omitempty"`
+}
+
 type TokenDocument struct {
 	RefreshToken   string                 `json:"refresh_token,omitempty"`
 	AccessToken    string                 `json:"access_token,omitempty"`
@@ -363,6 +370,7 @@ type TokenDocument struct {
 	Obtained       string                 `json:"obtained,omitempty"`
 	ClientID       string                 `json:"client_id,omitempty"`
 	AudienceTokens map[string]CachedToken `json:"audience_tokens,omitempty"`
+	SkypeSession   *CachedSkypeSession    `json:"skype_session,omitempty"`
 }
 
 type Session struct {
@@ -520,7 +528,7 @@ func (s *Session) accessToken(ctx context.Context, resource string) (string, err
 	if status < 200 || status >= 300 {
 		apiErr := newAPIError(status, body)
 		code, _ := apiErr.Payload["error"].(string)
-		if (status == 400 || status == 401) && (code == "invalid_grant" || code == "interaction_required") {
+		if (status == 400 || status == 401) && (code == "invalid_grant" || code == "interaction_required" || code == "consent_required" || code == "login_required") {
 			description, _ := apiErr.Payload["error_description"].(string)
 			description = strings.Split(description, "\r\n")[0]
 			if description == "" {
@@ -570,7 +578,41 @@ type skypeSession struct {
 	GTMs       map[string]string
 }
 
+func (s *Session) cachedSkypeSession() *skypeSession {
+	doc := s.loadToken()
+	if doc.SkypeSession == nil || doc.SkypeSession.SkypeToken == "" || doc.SkypeSession.ChatBase == "" {
+		return nil
+	}
+	if doc.SkypeSession.ExpiresAt <= float64(s.cfg.Now().Unix()+DefaultMargin) {
+		return nil
+	}
+	return &skypeSession{
+		SkypeToken: doc.SkypeSession.SkypeToken,
+		Region:     doc.SkypeSession.Region,
+		ChatBase:   doc.SkypeSession.ChatBase,
+	}
+}
+
+func (s *Session) storeSkypeSession(session *skypeSession, expiresAt float64) error {
+	lock, err := s.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock(lock)
+	doc := s.loadToken()
+	doc.SkypeSession = &CachedSkypeSession{
+		SkypeToken: session.SkypeToken,
+		ExpiresAt:  expiresAt,
+		Region:     session.Region,
+		ChatBase:   session.ChatBase,
+	}
+	return s.saveToken(doc)
+}
+
 func (s *Session) skypeSession(ctx context.Context) (*skypeSession, error) {
+	if cached := s.cachedSkypeSession(); cached != nil {
+		return cached, nil
+	}
 	spacesToken, err := s.accessToken(ctx, AudienceSpaces)
 	if err != nil {
 		return nil, err
@@ -608,12 +650,20 @@ func (s *Session) skypeSession(ctx context.Context) (*skypeSession, error) {
 	if chatBase == "" {
 		return nil, &APIError{Status: status, Body: "authz did not include chatService"}
 	}
-	return &skypeSession{
+	session := &skypeSession{
 		SkypeToken: response.Tokens.SkypeToken,
 		Region:     response.Region,
 		ChatBase:   strings.TrimRight(chatBase, "/"),
 		GTMs:       gtms,
-	}, nil
+	}
+	expiresIn := response.Tokens.ExpiresIn
+	if expiresIn <= 0 {
+		expiresIn = 2700
+	}
+	if err := s.storeSkypeSession(session, float64(s.cfg.Now().Unix()+expiresIn)); err != nil {
+		return nil, err
+	}
+	return session, nil
 }
 
 func (s *Session) graphGet(ctx context.Context, target string) ([]byte, string, error) {

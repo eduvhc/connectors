@@ -299,6 +299,11 @@ func authCommand(args []string) int {
 		} else if status.AuthzError != "" {
 			fmt.Fprintln(stdout, "authz failed:", status.AuthzError)
 		}
+		if status.RenewsAutomatically {
+			fmt.Fprintln(stdout, "sign-in renews automatically on use; no background calls")
+		} else if status.NeedsLogin {
+			fmt.Fprintln(stdout, "sign-in needs 'teams login'")
+		}
 	}
 	if !status.SignedIn || !status.AuthzOK {
 		return 1

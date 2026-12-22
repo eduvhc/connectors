@@ -3,6 +3,7 @@ package teams
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"net/url"
@@ -32,22 +33,32 @@ type AudienceStatus struct {
 }
 
 type AuthStatus struct {
-	SignedIn    bool             `json:"signedIn"`
-	User        string           `json:"user,omitempty"`
-	Audiences   []AudienceStatus `json:"audiences"`
-	AuthzOK     bool             `json:"authzOk"`
-	Region      string           `json:"region,omitempty"`
-	ChatService string           `json:"chatService,omitempty"`
-	AuthzError  string           `json:"authzError,omitempty"`
+	SignedIn            bool             `json:"signedIn"`
+	User                string           `json:"user,omitempty"`
+	NeedsLogin          bool             `json:"needsLogin"`
+	RenewsAutomatically bool             `json:"renewsAutomatically"`
+	Audiences           []AudienceStatus `json:"audiences"`
+	AuthzOK             bool             `json:"authzOk"`
+	Region              string           `json:"region,omitempty"`
+	ChatService         string           `json:"chatService,omitempty"`
+	AuthzError          string           `json:"authzError,omitempty"`
+}
+
+func isAuthFailure(err error) bool {
+	var authErr *AuthError
+	return errors.As(err, &authErr)
 }
 
 func (c *Client) AuthStatus(ctx context.Context) AuthStatus {
 	doc := c.session.loadToken()
-	status := AuthStatus{SignedIn: doc.RefreshToken != "", User: doc.User}
+	status := AuthStatus{SignedIn: doc.RefreshToken != "", User: doc.User, NeedsLogin: doc.RefreshToken == ""}
 	for _, resource := range []string{AudienceSpaces, AudienceGraph} {
 		check := AudienceStatus{Resource: resource}
 		if _, err := c.session.accessToken(ctx, resource); err != nil {
 			check.Error = err.Error()
+			if isAuthFailure(err) {
+				status.NeedsLogin = true
+			}
 		} else {
 			check.OK = true
 		}
@@ -59,11 +70,15 @@ func (c *Client) AuthStatus(ctx context.Context) AuthStatus {
 	skype, err := c.session.skypeSession(ctx)
 	if err != nil {
 		status.AuthzError = err.Error()
+		if isAuthFailure(err) {
+			status.NeedsLogin = true
+		}
 		return status
 	}
 	status.AuthzOK = true
 	status.Region = skype.Region
 	status.ChatService = skype.ChatBase
+	status.RenewsAutomatically = !status.NeedsLogin
 	return status
 }
 

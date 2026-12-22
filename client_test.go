@@ -242,7 +242,7 @@ func TestAuthStatus(t *testing.T) {
 	seedToken(t, cfg, TokenDocument{RefreshToken: "refresh-0", User: "me@example.com", ClientID: DefaultClientID})
 	client := NewClient(cfg)
 	status := client.AuthStatus(context.Background())
-	if !status.SignedIn || status.User != "me@example.com" || !status.AuthzOK || status.Region != "emea" {
+	if !status.SignedIn || status.User != "me@example.com" || !status.AuthzOK || status.Region != "emea" || !status.RenewsAutomatically || status.NeedsLogin {
 		t.Fatalf("unexpected status: %+v", status)
 	}
 	for _, audience := range status.Audiences {
@@ -254,8 +254,15 @@ func TestAuthStatus(t *testing.T) {
 	if strings.Contains(string(encoded), "token") {
 		t.Fatalf("status leaked token material: %s", encoded)
 	}
-	if m.authzCalls.Load() != 1 {
-		t.Fatalf("authz calls: %d", m.authzCalls.Load())
+	if m.authzCalls.Load() != 1 || m.tokenCalls.Load() != 2 {
+		t.Fatalf("first status calls: authz=%d token=%d", m.authzCalls.Load(), m.tokenCalls.Load())
+	}
+	status = client.AuthStatus(context.Background())
+	if !status.AuthzOK || !status.RenewsAutomatically {
+		t.Fatalf("cached status failed: %+v", status)
+	}
+	if m.authzCalls.Load() != 1 || m.tokenCalls.Load() != 2 {
+		t.Fatalf("cached status should make no network calls: authz=%d token=%d", m.authzCalls.Load(), m.tokenCalls.Load())
 	}
 }
 
@@ -545,6 +552,50 @@ func TestReadOperationsOnlyUseGet(t *testing.T) {
 	defer m.methods.Unlock()
 	if len(m.seen) == 0 {
 		t.Fatal("no requests recorded")
+	}
+}
+
+func TestSkypeSessionCacheAvoidsCallsAndRefreshesOnExpiry(t *testing.T) {
+	m := newTestMicrosoft(t)
+	m.setHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/conversations") {
+			writeTestJSON(w, map[string]any{"conversations": []map[string]any{}})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	cfg := testConfig(m)
+	cfg.DataDir = t.TempDir()
+	seedToken(t, cfg, TokenDocument{RefreshToken: "refresh-0", ClientID: DefaultClientID})
+	if _, err := NewClient(cfg).Chats(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if m.tokenCalls.Load() != 1 || m.authzCalls.Load() != 1 {
+		t.Fatalf("first command calls: token=%d authz=%d", m.tokenCalls.Load(), m.authzCalls.Load())
+	}
+	if _, err := NewClient(cfg).Chats(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if m.tokenCalls.Load() != 1 || m.authzCalls.Load() != 1 {
+		t.Fatalf("cached command should not refresh: token=%d authz=%d", m.tokenCalls.Load(), m.authzCalls.Load())
+	}
+	doc := NewSession(cfg).loadToken()
+	if doc.SkypeSession == nil || doc.SkypeSession.SkypeToken != "skype-token" || doc.SkypeSession.ChatBase != m.base+"/chat" {
+		t.Fatalf("skype session not cached: %+v", doc.SkypeSession)
+	}
+	if doc.RefreshToken != "refresh-1" {
+		t.Fatalf("refresh token not persisted: %q", doc.RefreshToken)
+	}
+	cfg.Now = func() time.Time { return time.Unix(5000, 0) }
+	if _, err := NewClient(cfg).Chats(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if m.tokenCalls.Load() != 2 || m.authzCalls.Load() != 2 {
+		t.Fatalf("expired cache should refresh once: token=%d authz=%d", m.tokenCalls.Load(), m.authzCalls.Load())
+	}
+	doc = NewSession(cfg).loadToken()
+	if doc.RefreshToken != "refresh-2" {
+		t.Fatalf("rotated refresh token not persisted after second refresh: %q", doc.RefreshToken)
 	}
 }
 
