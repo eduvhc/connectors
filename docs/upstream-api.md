@@ -1,46 +1,179 @@
-# Teams API notes
+# Microsoft Teams upstream API
 
-The SDK signs in as the user through the Teams desktop client's device-code flow and uses the Teams desktop client ID (`1fec8e78-bce4-4aaf-ab1b-5451cc387264`). Assume the signed-in account can read its own chats, channels, messages, threads and calendar. The endpoints below are the ones the SDK uses; no app registration or extra setup is involved.
+This document describes the Microsoft Teams and Microsoft Graph endpoints used by `tms`. It is a maintainer reference for the upstream surface, not a Microsoft API specification. Endpoint paths, response fields and headers were verified against the signed-in Teams account in December 2026.
 
-## Sign-in and tokens
+`tms` uses the Teams desktop public client ID and the signed-in user's device-code session. The same account's permissions bound every request.
 
-| Step | Request | Authentication |
+## Contents
+
+- [Authentication](#authentication)
+- [Service discovery](#service-discovery)
+- [Endpoint reference](#endpoint-reference)
+- [Data shapes](#data-shapes)
+- [Pagination and retries](#pagination-and-retries)
+- [Presence model](#presence-model)
+- [Security and privacy](#security-and-privacy)
+- [Compatibility notes](#compatibility-notes)
+
+## Authentication
+
+The client ID is Microsoft's Teams desktop client ID:
+
+```text
+1fec8e78-bce4-4aaf-ab1b-5451cc387264
+```
+
+### Device-code sign-in
+
+1. Request a device code from `https://login.microsoftonline.com/organizations/oauth2/v2.0/devicecode` with the Teams client ID and the `https://api.spaces.skype.com/.default openid profile offline_access` scope.
+2. Show the returned URL and code. The user approves it in a browser.
+3. Poll `https://login.microsoftonline.com/organizations/oauth2/v2.0/token` with `grant_type=urn:ietf:params:oauth:grant-type:device_code`.
+4. Store the returned refresh token. Subsequent token requests use `grant_type=refresh_token` and `scope={resource}/.default openid profile offline_access`.
+
+### Audiences
+
+| Audience | Used for | Request header |
 | --- | --- | --- |
-| Device-code sign-in | `POST https://login.microsoftonline.com/organizations/oauth2/v2.0/devicecode` then token endpoint with the device code | Teams client ID |
-| Token for a service | `POST https://login.microsoftonline.com/organizations/oauth2/v2.0/token` with `grant_type=refresh_token` and `scope={resource}/.default openid profile offline_access`, for `api.spaces.skype.com`, `presence.teams.microsoft.com` and `graph.microsoft.com` | Rotating FOCI refresh token stored in `token.json` |
-| Teams regional services and Skype token | `POST https://authsvc.teams.microsoft.com/v1.0/authz` body `{}` | Bearer token for `https://api.spaces.skype.com` |
+| `https://api.spaces.skype.com` | `authz` service discovery and Skype session | `Authorization: Bearer {token}` |
+| `https://presence.teams.microsoft.com` | Presence reads, heartbeat and preferred status | `Authorization: Bearer {token}` |
+| `https://graph.microsoft.com` | Teams and channels, calendar | `Authorization: Bearer {token}` |
+| Regional chat service (`chatService` from `authz`) | Conversations, messages and threads | `Authentication: skypetoken={skypeToken}` |
 
-The SDK stores the refresh token, per-service access tokens and the cached `authz` Skype session in `token.json` mode `0600`, guarded by `token.lock`. A token is reused until five minutes before expiry. Refresh tokens rotate on every redemption and the new value is saved atomically. There is no background process; commands contact Microsoft only when a cached token needs renewing. If Microsoft rejects the refresh token, the SDK returns an auth error and the user runs `tms login` once.
+## Service discovery
 
-## Service and endpoint map
+`POST https://authsvc.teams.microsoft.com/v1.0/authz` with body `{}` and the `api.spaces.skype.com` bearer token returns:
 
-The `authz` response supplies `region` and `regionGtms`; the SDK reads `chatService` from it rather than hardcoding a region. Observed values are a regional `*.ng.msg.teams.microsoft.com` host in `emea` and other regions.
+```json
+{
+  "tokens": { "skypeToken": "...", "expiresIn": 3600 },
+  "region": "emea",
+  "regionGtms": {
+    "chatService": "https://emea.ng.msg.teams.microsoft.com"
+  }
+}
+```
 
-| Capability | Request | Authentication |
+Read service hosts from `regionGtms`; do not hardcode the region. The Skype session is cached until shortly before `expiresIn`.
+
+## Endpoint reference
+
+### Chat service
+
+All conversation and message calls use `Authentication: skypetoken={skypeToken}` and `Accept: application/json`.
+
+| Operation | Request |
+| --- | --- |
+| List conversations | `GET {chatService}/v1/users/ME/conversations?view=msnp24Equivalent&pageSize=200&startTime=1` |
+| List messages | `GET {chatService}/v1/users/ME/conversations/{conversation}/messages?view=msnp24Equivalent&pageSize={n}&startTime=1` |
+| Read a thread | `GET {chatService}/v1/users/ME/conversations/{conversation};messageid={rootId}/messages?...` |
+
+- `{conversation}` is URL-encoded.
+- Channel IDs from Graph use the same `19:...@thread.tacv2` form as the chat service.
+- Conversation and message pages include `_metadata.backwardLink` for older pages.
+
+### Microsoft Graph
+
+Graph calls use `Authorization: Bearer {graphToken}` and `Accept: application/json`.
+
+| Operation | Request |
+| --- | --- |
+| List joined teams | `GET https://graph.microsoft.com/v1.0/me/joinedTeams?$select=id,displayName,description` |
+| List team channels | `GET https://graph.microsoft.com/v1.0/teams/{teamId}/channels?$select=id,displayName,description,membershipType,webUrl` |
+| List calendar events | `GET https://graph.microsoft.com/v1.0/me/calendarView?startDateTime={start}&endDateTime={end}&$select=...&$orderby=start/dateTime&$top={n}` |
+
+- Follow `@odata.nextLink` for teams, channels and calendar events.
+- Do not send `$top` to `me/joinedTeams`; it returns HTTP 400.
+- Set `Prefer: outlook.timezone="{IANA zone}"` on calendar requests.
+- Graph `/me/chats` is not used: the Teams client token does not carry `Chat.Read`. Chat history comes from the chat service instead.
+
+### Presence
+
+`{presenceBase}` is `https://presence.teams.microsoft.com/v1/me`. All calls use the `presence.teams.microsoft.com` bearer token.
+
+| Operation | Request | Body |
 | --- | --- | --- |
-| Token refresh | Token endpoint with `{resource}/.default openid profile offline_access` | Rotating FOCI refresh token |
-| Conversations: chats and channels | `GET {chatService}/v1/users/ME/conversations?view=msnp24Equivalent&pageSize=200&startTime=1` | Header `Authentication: skypetoken={skypeToken}` |
-| Chat/channel messages and threads | `GET {chatService}/v1/users/ME/conversations/{conversation}/messages?view=msnp24Equivalent&pageSize=N&startTime=1` | Same Skype token header; `_metadata.backwardLink` for older pages; `{channelId};messageid={rootId}` for a thread |
-| Joined teams and channels | `GET https://graph.microsoft.com/v1.0/me/joinedTeams?$select=id,displayName,description` then `GET /teams/{id}/channels?$select=id,displayName,description,membershipType,webUrl` | Bearer token for `https://graph.microsoft.com`; follow `@odata.nextLink`, omit `$top` on `joinedTeams` |
-| Calendar window | `GET https://graph.microsoft.com/v1.0/me/calendarView?startDateTime=...&endDateTime=...&$select=...&$orderby=start/dateTime&$top=N` | Bearer token for Graph; `Prefer: outlook.timezone="<IANA>"`; follow `@odata.nextLink` |
-| Current presence | `GET {presenceBase}/presence` | Bearer token for `https://presence.teams.microsoft.com`; `presenceBase` is `https://presence.teams.microsoft.com/v1/me` |
-| Presence heartbeat | `PUT {presenceBase}/endpoints/` body `{id,activity,availability,deviceType}` then `POST {presenceBase}/reportmyactivity/` body `{endpointId,isActive:true}` | Same presence bearer token; call about every 30 seconds to hold the status |
-| Preferred presence override | `PUT {presenceBase}/forceavailability/` body `{availability,activity?}`; an empty body clears the override | Same presence bearer token |
+| Read presence | `GET {presenceBase}/presence` | — |
+| Register/heartbeat device | `PUT {presenceBase}/endpoints/` then `POST {presenceBase}/reportmyactivity/` | `{"id":"{endpointId}","activity":"{activity}","availability":"{availability}","deviceType":"Web"}` then `{"endpointId":"{endpointId}","isActive":true}` |
+| Set preferred status | `PUT {presenceBase}/forceavailability/` | `{"availability":"{value}","activity":"{value}"}` |
+| Clear preferred status | `PUT {presenceBase}/forceavailability/` | empty body |
 
-Graph `/me/chats` is not used because the Teams client token does not carry `Chat.Read`; chat and channel history comes from the Teams chat service. Channels discovered through Graph carry the `19:...@thread.tacv2` conversation ID that the chat service accepts, so `channels` and `messages` compose directly.
+Send the heartbeat pair on each service tick (about every 30 seconds) to hold a status. Preferred status is an app-level override and is cleared with an empty PUT body.
 
-## Message shapes observed
+## Data shapes
 
-The chat service returns messages with `id`, `content` (HTML for `RichText/Html`), `contenttype`, `messagetype`, `imdisplayname`, `from` (string MRI or object), `originalarrivaltime` (number or string), `composetime`, `sequenceId` and, on channels, `rootMessageId`. The SDK exposes raw HTML as `content` and a plain-text rendering as `text`, normalising timestamps to RFC 3339. Conversation pages carry `_metadata.backwardLink`; message pages carry `_metadata.backwardLink`.
+### Conversation
 
-## Presence shapes observed
+```json
+{
+  "id": "19:...@unq.gbl.spaces",
+  "kind": "chat",
+  "topic": "Project chat",
+  "threadType": "chat",
+  "members": ["Name"],
+  "lastMessage": {
+    "id": "...",
+    "sender": "8:orgid:...",
+    "senderName": "Name",
+    "text": "Message text",
+    "time": "2026-01-01T10:00:00Z"
+  }
+}
+```
 
-`GET /presence` returns `availability`, `activity`, `deviceType`, `calendarData.isOutOfOffice` and `forcedAvailability` with `availability`, `activity`, `expiry` and `publishTime`. The SDK exposes those as `PresenceStatus` with a derived `outOfOffice` flag. A heartbeat registers one device endpoint and reports it active; preferred availability (`Away`, `Offline` and related values) is an app-level override applied on top of the device session.
+The upstream payload carries `id`, `type`, `threadProperties`, `memberProperties` and `lastMessage`. `kind` is `chat`, `channel` or `other` based on the conversation ID.
 
-## Implementation notes
+### Message
 
-- Teams content calls (chats, channels, messages and calendar) are fixed GET operations. The presence layer adds typed PUT/POST methods only for the device heartbeat and the preferred override; the SDK exposes no generic request method and no send, edit, delete, react or mark-read operation. The Graph token carries the Teams client's broader pre-set scopes, so the write boundary is enforced by the API surface, not by the token.
+Upstream fields include `id`, `content` (HTML for `RichText/Html`), `contenttype`, `messagetype`, `imdisplayname`, `from` (string MRI or object), `originalarrivaltime` (number or string), `composetime`, `sequenceId` and, on channels, `rootMessageId`.
+
+The SDK exposes:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Message ID |
+| `conversationId` | Owning conversation |
+| `rootMessageId` | Thread root on channels |
+| `sender`, `senderName` | Sender MRI and display name |
+| `content`, `text` | Raw HTML and plain-text rendering |
+| `time` | RFC 3339 timestamp |
+| `contentType`, `messageType`, `sequenceId` | Upstream metadata |
+
+### Calendar event
+
+Fields mapped from Graph: `id`, `subject`, `start` and `end` (`dateTime`, `timeZone`), `organizer` (`name`, `address`), `location`, `online`, `joinUrl`, `isAllDay`, `showAs`, `response`, `webLink` and `bodyPreview`.
+
+### Presence status
+
+`GET /presence` returns `availability`, `activity`, `deviceType`, `calendarData.isOutOfOffice` and `forcedAvailability` (`availability`, `activity`, `expiry`, `publishTime`). The SDK maps these to `PresenceStatus` and derives `outOfOffice` from calendar data, forced status and out-of-office markers.
+
+## Pagination and retries
+
+- **Conversations/messages:** follow `_metadata.backwardLink` until the requested limit or no link remains. Results are returned oldest to newest.
+- **Graph:** follow `@odata.nextLink` until the requested limit or no link remains.
+- **Retries:** GET requests retry transient network failures, HTTP 429 and HTTP 5xx up to three attempts. Honour `Retry-After` (seconds or HTTP date) and cap waits at 30 seconds.
+- **Pacing:** optional client-side delay and jitter can be configured with `TMS_REQUEST_DELAY` and `TMS_REQUEST_JITTER`.
+- **Response cap:** responses are capped at 16 MiB.
+
+## Presence model
+
+A presence session is a device endpoint plus activity reports:
+
+- `availability` values include `Available`, `Busy`, `Away`, `Offline`.
+- `activity` values include `Available`, `Busy`, `Away`, `OffWork`, `InAMeeting`.
+- The heartbeat sets the endpoint state and reports it active.
+- `forcedAvailability` is the preferred override; setting it changes the displayed status above the device session; an empty PUT clears it.
+- Policy (working hours, out-of-office pauses, static states) belongs in the caller through `PresencePolicy` and `PresenceController`.
+
+## Security and privacy
+
+- Access and refresh tokens are stored locally in `token.json` with mode `0600` under `TMS_DATA_DIR`, guarded by `token.lock`. Refresh tokens rotate on redemption and are saved atomically.
+- Tokens are never written to logs, metrics or spans. Debug logging redacts `Authorization`, `Authentication` and `Cookie` headers.
+- The SDK exposes typed operations only. Teams content operations are fixed GET calls; presence adds the typed heartbeat and preferred-status calls. There is no generic request method and no send, edit, delete, react or mark-read operation.
+- Telemetry is a no-op unless an OTLP endpoint is configured; exported spans and metrics contain method, host, status and timing, never message content, URLs, headers or credentials.
 - Only data the signed-in user can access is returned.
-- The chat and `authz` endpoints are undocumented Teams client APIs. Keep the endpoint map in one package so URL or response drift is fixed in one place.
-- Tokens are local account material: keep them in `TMS_DATA_DIR`, never in Git, logs or telemetry. Do not copy a token between machines.
-- Conditional Access can refuse device-code sign-in or a particular service. `tms auth status` reports which audience failed without printing tokens; run `tms login` again if the sign-in is expired or revoked.
+
+## Compatibility notes
+
+- The chat service, `authz` and presence endpoints are Teams client APIs rather than a versioned public contract. Keep paths and response parsing in the `teams` package so upstream drift is fixed in one place.
+- Microsoft handles refresh-token lifetime, revocation and Conditional Access. If a refresh is rejected, the client returns an auth error and `tms auth status --json` reports `needsLogin: true`; `tms login` starts a new device-code sign-in.
+- The Teams client token carries Microsoft's pre-set Teams scopes. Access limits in this project are enforced by the typed SDK surface, not by the token alone.
