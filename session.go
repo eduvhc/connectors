@@ -131,9 +131,47 @@ func (s *Session) loadToken() TokenDocument {
 	data, err := os.ReadFile(s.tokenPath())
 	if err == nil {
 		if json.Unmarshal(data, &doc) != nil {
-			return TokenDocument{}
+			doc = TokenDocument{}
 		}
 	}
+	if doc.RefreshToken != "" {
+		return doc
+	}
+	if seed := s.credentialsToken(); seed.RefreshToken != "" {
+		return seed
+	}
+	return doc
+}
+
+func (s *Session) credentialsToken() TokenDocument {
+	raw := strings.TrimSpace(s.cfg.Credentials)
+	if path := s.cfg.CredentialsFile; path != "" {
+		if data, err := os.ReadFile(path); err == nil {
+			raw = strings.TrimSpace(string(data))
+		}
+	} else if raw != "" {
+		if info, err := os.Stat(raw); err == nil && !info.IsDir() {
+			if data, err := os.ReadFile(raw); err == nil {
+				raw = strings.TrimSpace(string(data))
+			}
+		}
+	}
+	if raw == "" {
+		return TokenDocument{}
+	}
+	var doc TokenDocument
+	if strings.HasPrefix(raw, "{") {
+		if json.Unmarshal([]byte(raw), &doc) != nil {
+			return TokenDocument{}
+		}
+	} else {
+		doc.RefreshToken = raw
+	}
+	if doc.RefreshToken == "" {
+		return TokenDocument{}
+	}
+	doc.AudienceTokens = nil
+	doc.SkypeSession = nil
 	return doc
 }
 
@@ -268,6 +306,9 @@ func (s *Session) accessToken(ctx context.Context, resource string) (string, err
 	}
 	if response.RefreshToken != "" {
 		doc.RefreshToken = response.RefreshToken
+	}
+	if doc.ClientID == "" {
+		doc.ClientID = clientID
 	}
 	if doc.AudienceTokens == nil {
 		doc.AudienceTokens = map[string]CachedToken{}

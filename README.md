@@ -70,6 +70,28 @@ Add `--json` to any read command for structured output. Conversation IDs come fr
 
 State lives in `~/.local/state/teams-stuff` on a workstation, or `/data` in a container; `TEAMS_DATA_DIR` overrides it. `TEAMS_TIMEZONE` sets the default calendar time zone. Do not copy a token between machines.
 
+## Saved sign-in from secrets
+
+For declarations and containers, pass a saved sign-in instead of running `teams login` there. Copy `token.json` from the machine that signed in, or use its contents, into a secret and point `TEAMS_DATA_DIR` at a persistent directory:
+
+```yaml
+services:
+  app:
+    environment:
+      TEAMS_DATA_DIR: /data
+      TEAMS_CREDENTIALS_FILE: /run/secrets/teams_credentials
+    volumes:
+      - /var/lib/teams-stuff:/data
+    secrets:
+      - teams_credentials
+
+secrets:
+  teams_credentials:
+    file: ./teams_credentials.json
+```
+
+`TEAMS_CREDENTIALS_FILE` is a path to the saved JSON or to a bare refresh token. `TEAMS_CREDENTIALS` holds the same value directly or a path to it. On the first command, an empty data directory is seeded from it and written as `token.json` with mode `0600`; later runs use and rotate that local file. An existing `token.json` always wins over the seed, so remove it to re-seed from a new secret. Keep one active machine per saved sign-in, or copy the rotated `token.json` before moving the sign-in to another machine.
+
 ## SDK
 
 ```go

@@ -33,6 +33,8 @@ type Config struct {
 	AuthzURL         string
 	GraphBase        string
 	TimeZone         string
+	Credentials      string
+	CredentialsFile  string
 	HTTPClient       *http.Client
 	Now              func() time.Time
 	Sleep            func(time.Duration)
@@ -66,13 +68,15 @@ func defaultDataDir() string {
 
 func DefaultConfig() Config {
 	return Config{
-		DataDir:        defaultDataDir(),
-		ClientID:       envOr("TEAMS_CLIENT_ID", DefaultClientID),
-		Tenant:         envOr("TEAMS_TENANT", DefaultTenant),
-		GraphBase:      defaultGraphBase,
-		TimeZone:       envOr("TEAMS_TIMEZONE", localTimeZone()),
-		UserAgent:      DefaultUserAgent,
-		AcceptLanguage: DefaultAcceptLang,
+		DataDir:         defaultDataDir(),
+		ClientID:        envOr("TEAMS_CLIENT_ID", DefaultClientID),
+		Tenant:          envOr("TEAMS_TENANT", DefaultTenant),
+		GraphBase:       defaultGraphBase,
+		TimeZone:        envOr("TEAMS_TIMEZONE", localTimeZone()),
+		Credentials:     os.Getenv("TEAMS_CREDENTIALS"),
+		CredentialsFile: os.Getenv("TEAMS_CREDENTIALS_FILE"),
+		UserAgent:       DefaultUserAgent,
+		AcceptLanguage:  DefaultAcceptLang,
 	}
 }
 
@@ -111,6 +115,8 @@ func (c Config) withDefaults() Config {
 	setDefault(&c.AuthzURL, defaultAuthzURL)
 	setDefault(&c.GraphBase, d.GraphBase)
 	setDefault(&c.TimeZone, d.TimeZone)
+	setDefault(&c.Credentials, d.Credentials)
+	setDefault(&c.CredentialsFile, d.CredentialsFile)
 	if c.Now == nil {
 		c.Now = time.Now
 	}

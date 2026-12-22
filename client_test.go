@@ -168,6 +168,55 @@ func TestTokenMintCacheRotation(t *testing.T) {
 	}
 }
 
+func TestCredentialsSeedAndKeepRotatedState(t *testing.T) {
+	m := newTestMicrosoft(t)
+	cfg := testConfig(m)
+	cfg.DataDir = t.TempDir()
+	cfg.Credentials = `{"refresh_token":"seed-rt","user":"seed@example.com","client_id":"` + DefaultClientID + `"}`
+	client := NewClient(cfg)
+	status := client.AuthStatus(context.Background())
+	if !status.SignedIn || !status.AuthzOK || status.User != "seed@example.com" {
+		t.Fatalf("seeded status failed: %+v", status)
+	}
+	info, err := os.Stat(filepath.Join(cfg.DataDir, "token.json"))
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("seeded token file: %v %v", info, err)
+	}
+	doc := client.Session().loadToken()
+	if doc.RefreshToken == "seed-rt" || doc.RefreshToken == "" {
+		t.Fatalf("rotated refresh token not stored: %+v", doc)
+	}
+	cfg.Credentials = `{"refresh_token":"other-rt"}`
+	if got := NewSession(cfg).loadToken().RefreshToken; got != doc.RefreshToken {
+		t.Fatalf("state should win over seed: %q", got)
+	}
+}
+
+func TestCredentialsFileAndPathSeedRawToken(t *testing.T) {
+	m := newTestMicrosoft(t)
+	cfg := testConfig(m)
+	cfg.DataDir = t.TempDir()
+	path := filepath.Join(t.TempDir(), "credentials")
+	if err := os.WriteFile(path, []byte("raw-refresh-token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg.CredentialsFile = path
+	client := NewClient(cfg)
+	if _, err := client.Session().accessToken(context.Background(), AudienceSpaces); err != nil {
+		t.Fatal(err)
+	}
+	doc := client.Session().loadToken()
+	if doc.RefreshToken != "refresh-1" || doc.ClientID != DefaultClientID {
+		t.Fatalf("raw seed did not refresh: %+v", doc)
+	}
+	cfg2 := testConfig(m)
+	cfg2.DataDir = t.TempDir()
+	cfg2.Credentials = path
+	if got := NewSession(cfg2).loadToken().RefreshToken; got != "raw-refresh-token" {
+		t.Fatalf("path-shaped seed not read: %q", got)
+	}
+}
+
 func TestTokenRefreshConcurrentCallsRefreshOnce(t *testing.T) {
 	m := newTestMicrosoft(t)
 	cfg := testConfig(m)
