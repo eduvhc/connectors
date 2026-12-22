@@ -21,13 +21,9 @@ builds:
       - -s -w -X main.version={{.Version}}
 
 archives:
-  - id: default
-    formats:
+  - formats:
       - tar.gz
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
-
-checksum:
-  name_template: "{{ .ProjectName }}_{{ .Version }}_checksums.txt"
 
 changelog:
   use: github

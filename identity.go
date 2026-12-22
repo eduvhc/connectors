@@ -24,12 +24,12 @@ const (
 	headerCorrelationID  = "x-ms-correlation-id"
 	headerRetryAfter     = "Retry-After"
 	headerCookie         = "Cookie"
-	headerSetCookie      = "Set-Cookie"
-	headerProxyAuth      = "Proxy-Authorization"
 
 	contentTypeJSON = "application/json"
 	contentTypeForm = "application/x-www-form-urlencoded"
 )
+
+var processSessionID = newUUID()
 
 type ClientIdentity struct {
 	UserAgent      string
@@ -54,6 +54,9 @@ func DefaultIdentity() ClientIdentity {
 	if value := os.Getenv("TEAMS_CLIENT_VERSION"); value != "" {
 		identity.ClientVersion = value
 	}
+	if identity.SessionID == "" {
+		identity.SessionID = processSessionID
+	}
 	return identity
 }
 
@@ -65,9 +68,6 @@ func (i ClientIdentity) withDefaults() ClientIdentity {
 	if i.SessionID == "" {
 		i.SessionID = defaults.SessionID
 	}
-	if i.SessionID == "" {
-		i.SessionID = newUUID()
-	}
 	return i
 }
 
@@ -76,6 +76,7 @@ func (i ClientIdentity) baseHeaders() map[string]string {
 		headerUserAgent:      i.UserAgent,
 		headerAccept:         DefaultAccept,
 		headerAcceptLanguage: i.AcceptLanguage,
+		headerClientVersion:  i.ClientVersion,
 		headerSessionID:      i.SessionID,
 	}
 }
@@ -108,7 +109,6 @@ func (i ClientIdentity) graphHeaders(token, timeZone string) map[string]string {
 func (i ClientIdentity) chatHeaders(skypeToken string) map[string]string {
 	headers := i.baseHeaders()
 	headers[headerAuthentication] = "skypetoken=" + skypeToken
-	headers[headerClientVersion] = i.ClientVersion
 	return headers
 }
 

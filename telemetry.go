@@ -85,6 +85,7 @@ func InitTelemetry(ctx context.Context, options TelemetryOptions) (*Telemetry, e
 	}
 	metricExporter, err := otlpmetrichttp.New(ctx)
 	if err != nil {
+		_ = traceExporter.Shutdown(ctx)
 		return nil, err
 	}
 	tracerProvider := sdktrace.NewTracerProvider(
@@ -144,46 +145,54 @@ func hostOf(target string) string {
 	return parsed.Hostname()
 }
 
-func (t *sessionTelemetry) startRequest(ctx context.Context, method, target string) (context.Context, trace.Span) {
+type requestSpan struct {
+	span   trace.Span
+	method string
+	host   string
+}
+
+func (t *sessionTelemetry) startRequest(ctx context.Context, method, target string) (context.Context, *requestSpan) {
+	info := &requestSpan{method: method, host: hostOf(target)}
 	if t == nil || t.tracer == nil {
-		return ctx, trace.SpanFromContext(ctx)
+		return ctx, info
 	}
 	ctx, span := t.tracer.Start(ctx, "HTTP "+method)
 	span.SetAttributes(
 		attribute.String("http.request.method", method),
-		attribute.String("server.address", hostOf(target)),
+		attribute.String("server.address", info.host),
 	)
-	return ctx, span
+	info.span = span
+	return ctx, info
 }
 
-func (t *sessionTelemetry) finishRequest(ctx context.Context, span trace.Span, method, target string, status int, err error, elapsed time.Duration) {
-	host := hostOf(target)
-	statusAttr := attribute.Int("http.response.status_code", status)
-	if span != nil {
-		span.SetAttributes(statusAttr)
+func (t *sessionTelemetry) finishRequest(ctx context.Context, info *requestSpan, status int, err error, elapsed time.Duration) {
+	if info == nil {
+		return
+	}
+	if info.span != nil {
+		info.span.SetAttributes(attribute.Int("http.response.status_code", status))
 		if err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, err.Error())
+			info.span.SetStatus(codes.Error, "request failed")
 		} else if status >= http.StatusBadRequest {
-			span.SetStatus(codes.Error, fmt.Sprintf("HTTP %d", status))
+			info.span.SetStatus(codes.Error, fmt.Sprintf("HTTP %d", status))
 		}
-		span.End()
+		info.span.End()
 	}
 	if t == nil {
 		return
 	}
-	attrs := metric.WithAttributes(
-		attribute.String("http.request.method", method),
-		attribute.String("server.address", host),
-		statusAttr,
+	base := attribute.NewSet(
+		attribute.String("http.request.method", info.method),
+		attribute.String("server.address", info.host),
 	)
 	if t.requests != nil {
-		t.requests.Add(ctx, 1, attrs)
+		t.requests.Add(ctx, 1, metric.WithAttributeSet(attribute.NewSet(
+			attribute.String("http.request.method", info.method),
+			attribute.String("server.address", info.host),
+			attribute.Int("http.response.status_code", status),
+		)))
 	}
 	if t.duration != nil {
-		t.duration.Record(ctx, elapsed.Seconds(), metric.WithAttributes(
-			attribute.String("http.request.method", method),
-			attribute.String("server.address", host),
-		))
+		t.duration.Record(ctx, elapsed.Seconds(), metric.WithAttributeSet(base))
 	}
 }

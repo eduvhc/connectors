@@ -57,8 +57,8 @@ func defaultDataDir() string {
 func DefaultConfig() Config {
 	return Config{
 		DataDir:       defaultDataDir(),
-		ClientID:      envOr("TEAMS_CLIENT_ID", DefaultClientID),
-		Tenant:        envOr("TEAMS_TENANT", DefaultTenant),
+		ClientID:      DefaultClientID,
+		Tenant:        DefaultTenant,
 		GraphBase:     defaultGraphBase,
 		TimeZone:      envOr("TEAMS_TIMEZONE", localTimeZone()),
 		Credentials:   os.Getenv("TEAMS_CREDENTIALS"),
@@ -127,6 +127,15 @@ func (c Config) withDefaults() Config {
 	setDefault(&c.Credentials, d.Credentials)
 	if c.Diagnostics == nil {
 		c.Diagnostics = os.Stderr
+	}
+	if c.RequestDelay == 0 {
+		c.RequestDelay = d.RequestDelay
+	}
+	if c.RequestJitter == 0 {
+		c.RequestJitter = d.RequestJitter
+	}
+	if !c.DebugHTTP {
+		c.DebugHTTP = d.DebugHTTP
 	}
 	c.Identity = c.Identity.withDefaults()
 	if c.Now == nil {

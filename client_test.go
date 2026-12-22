@@ -172,6 +172,14 @@ func TestCredentialsSeedAndKeepRotatedState(t *testing.T) {
 	cfg := testConfig(m)
 	cfg.DataDir = t.TempDir()
 	cfg.Credentials = `{"refresh_token":"seed-rt","user":"seed@example.com","client_id":"` + DefaultClientID + `"}`
+	if got := NewSession(cfg).loadToken(); got.RefreshToken != "seed-rt" {
+		t.Fatalf("seed not loaded: %+v", got)
+	}
+	if info, err := os.Stat(filepath.Join(cfg.DataDir, "token.json")); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("seed not written eagerly: %v %v", info, err)
+	}
+	cfg.Credentials = `{"refresh_token":"other-rt"}`
+	seedToken(t, cfg, TokenDocument{RefreshToken: "seed-rt", User: "seed@example.com", ClientID: DefaultClientID})
 	client := NewClient(cfg)
 	status := client.AuthStatus(context.Background())
 	if !status.SignedIn || !status.AuthzOK || status.User != "seed@example.com" {
@@ -764,6 +772,9 @@ func TestEveryRequestCarriesClientIdentity(t *testing.T) {
 		if headers.Get("x-ms-session-id") != "session-fixed" {
 			t.Fatalf("request %d session id mismatch: %q", index, headers.Get("x-ms-session-id"))
 		}
+		if headers.Get("x-ms-client-version") != "999/1" {
+			t.Fatalf("request %d client version mismatch: %q", index, headers.Get("x-ms-client-version"))
+		}
 		if headers.Get("x-ms-correlation-id") == "" {
 			t.Fatalf("request %d missing correlation id", index)
 		}
@@ -813,6 +824,19 @@ func TestDefaultConfigReadsTuningEnvironment(t *testing.T) {
 	cfg := DefaultConfig()
 	if cfg.RequestDelay != 250*time.Millisecond || cfg.RequestJitter != 100*time.Millisecond || !cfg.DebugHTTP {
 		t.Fatalf("tuning environment not read: delay=%v jitter=%v debug=%v", cfg.RequestDelay, cfg.RequestJitter, cfg.DebugHTTP)
+	}
+	session := NewSession(Config{DataDir: t.TempDir()})
+	if session.cfg.RequestDelay != 250*time.Millisecond || session.cfg.RequestJitter != 100*time.Millisecond || !session.cfg.DebugHTTP {
+		t.Fatalf("custom config did not inherit tuning: %+v", session.cfg)
+	}
+}
+
+func TestMissingCredentialsPathIsNotARefreshToken(t *testing.T) {
+	cfg := testConfig(newTestMicrosoft(t))
+	cfg.DataDir = t.TempDir()
+	cfg.Credentials = filepath.Join(t.TempDir(), "missing")
+	if doc := NewSession(cfg).loadToken(); doc.RefreshToken != "" {
+		t.Fatalf("missing credentials path treated as token: %+v", doc)
 	}
 }
 

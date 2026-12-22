@@ -101,7 +101,7 @@ secrets:
     file: ./teams_credentials.json
 ```
 
-`TEAMS_CREDENTIALS` holds the saved JSON, a bare refresh token, or a path to a file with either. When it is a path, it is read once and the result is seeded into an empty `TEAMS_DATA_DIR` as `token.json` with mode `0600`; later runs use and rotate that local file. An existing `token.json` always wins over the seed, so remove it to re-seed from a new secret. Keep one active machine per saved sign-in, or copy the rotated `token.json` before moving the sign-in to another machine.
+`TEAMS_CREDENTIALS` holds the saved JSON, a bare refresh token, or a path to a file with either. When it is a path, it is read once and the result is seeded into an empty `TEAMS_DATA_DIR` as `token.json` with mode `0600`; later runs use and rotate that local file. An existing valid `token.json` always wins over the seed, so remove it to re-seed from a new secret. Keep one active machine per saved sign-in, or copy the rotated `token.json` before moving the sign-in to another machine.
 
 ## SDK
 
@@ -164,7 +164,7 @@ Optional knobs:
 
 ## Telemetry
 
-The client emits OpenTelemetry traces and metrics by default as a layer over the core session. No configuration is needed: if no collector endpoint is present the telemetry layer is a no-op and nothing is sent or logged.
+The CLI emits OpenTelemetry traces and metrics by default as a layer over the core session. No configuration is needed: if no collector endpoint is present the telemetry layer is a no-op and nothing is sent or logged.
 
 Set any standard OTLP HTTP variable to export:
 
@@ -196,7 +196,7 @@ The package is layered around a small core:
 | `telemetry.go` | Optional OpenTelemetry observability layer |
 | `cmd/teams/` | CLI layer over the SDK |
 
-Each layer depends inward on the session; adding a transport, observability exporter or protocol adapter does not change the CLI commands.
+Each layer depends inward on the session; adding a protocol adapter or transport does not change the CLI commands. The CLI only calls `InitTelemetry` once in `main`.
 
 ## Development
 

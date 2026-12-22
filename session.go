@@ -136,7 +136,7 @@ func isSuccess(status int) bool {
 	return status >= http.StatusOK && status < http.StatusMultipleChoices
 }
 
-func (s *Session) loadToken() TokenDocument {
+func (s *Session) readTokenFile() TokenDocument {
 	var doc TokenDocument
 	data, err := os.ReadFile(s.tokenPath())
 	if err == nil {
@@ -144,42 +144,71 @@ func (s *Session) loadToken() TokenDocument {
 			doc = TokenDocument{}
 		}
 	}
-	if doc.RefreshToken != "" {
-		return doc
-	}
-	if seed := s.credentialsToken(); seed.RefreshToken != "" {
-		return seed
-	}
 	return doc
 }
 
-func (s *Session) credentialsToken() TokenDocument {
+func (s *Session) loadToken() TokenDocument {
+	lock, err := s.lock()
+	if err != nil {
+		return s.readTokenFile()
+	}
+	defer unlock(lock)
+	return s.loadTokenLocked()
+}
+
+func (s *Session) loadTokenLocked() TokenDocument {
+	doc := s.readTokenFile()
+	if doc.RefreshToken != "" {
+		return doc
+	}
+	seed, ok := s.credentialsToken()
+	if !ok {
+		return doc
+	}
+	if seed.ClientID == "" {
+		seed.ClientID = s.cfg.ClientID
+	}
+	if err := s.saveToken(seed); err != nil {
+		return seed
+	}
+	return seed
+}
+
+func (s *Session) credentialsToken() (TokenDocument, bool) {
 	raw := strings.TrimSpace(s.cfg.Credentials)
 	if raw == "" {
-		return TokenDocument{}
+		return TokenDocument{}, false
 	}
-	if info, err := os.Stat(raw); err == nil && !info.IsDir() {
-		if data, err := os.ReadFile(raw); err == nil {
-			raw = strings.TrimSpace(string(data))
+	isPath := !strings.HasPrefix(raw, "{") && (strings.ContainsAny(raw, `/\`) || strings.HasPrefix(raw, "."))
+	if !isPath {
+		if info, err := os.Stat(raw); err == nil && !info.IsDir() {
+			isPath = true
 		}
 	}
+	if isPath {
+		data, err := os.ReadFile(raw)
+		if err != nil {
+			return TokenDocument{}, false
+		}
+		raw = strings.TrimSpace(string(data))
+	}
 	if raw == "" {
-		return TokenDocument{}
+		return TokenDocument{}, false
 	}
 	var doc TokenDocument
 	if strings.HasPrefix(raw, "{") {
 		if json.Unmarshal([]byte(raw), &doc) != nil {
-			return TokenDocument{}
+			return TokenDocument{}, false
 		}
 	} else {
 		doc.RefreshToken = raw
 	}
 	if doc.RefreshToken == "" {
-		return TokenDocument{}
+		return TokenDocument{}, false
 	}
 	doc.AudienceTokens = nil
 	doc.SkypeSession = nil
-	return doc
+	return doc, true
 }
 
 func (s *Session) saveToken(doc TokenDocument) error {
@@ -221,7 +250,7 @@ func (s *Session) updateToken(update func(*TokenDocument) error) error {
 		return err
 	}
 	defer unlock(lock)
-	doc := s.loadToken()
+	doc := s.loadTokenLocked()
 	if err := update(&doc); err != nil {
 		return err
 	}
@@ -248,7 +277,7 @@ func (s *Session) logRequest(req *http.Request) {
 		return
 	}
 	headers := req.Header.Clone()
-	for _, name := range []string{headerAuthorization, headerAuthentication, headerCookie, headerSetCookie, headerProxyAuth} {
+	for _, name := range []string{headerAuthorization, headerAuthentication, headerCookie} {
 		if headers.Get(name) != "" {
 			headers.Set(name, "<redacted>")
 		}
@@ -265,17 +294,14 @@ func (s *Session) logRequest(req *http.Request) {
 	fmt.Fprintf(s.cfg.Diagnostics, "teams http %s %s %s\n", req.Method, req.URL.Redacted(), strings.Join(parts, " "))
 }
 
-func (s *Session) request(ctx context.Context, method, target string, headers map[string]string, body []byte) (status int, responseHeader http.Header, data []byte, err error) {
-	if err := s.pace(ctx); err != nil {
-		return 0, nil, nil, err
-	}
+func (s *Session) prepareRequest(ctx context.Context, method, target string, headers map[string]string, body []byte) (*http.Request, error) {
 	var reader io.Reader
 	if body != nil {
 		reader = bytes.NewReader(body)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, target, reader)
 	if err != nil {
-		return 0, nil, nil, err
+		return nil, err
 	}
 	for key, value := range s.cfg.Identity.baseHeaders() {
 		req.Header.Set(key, value)
@@ -288,11 +314,22 @@ func (s *Session) request(ctx context.Context, method, target string, headers ma
 	for key, value := range headers {
 		req.Header.Set(key, value)
 	}
+	return req, nil
+}
+
+func (s *Session) request(ctx context.Context, method, target string, headers map[string]string, body []byte) (status int, responseHeader http.Header, data []byte, err error) {
+	if err := s.pace(ctx); err != nil {
+		return 0, nil, nil, err
+	}
+	req, err := s.prepareRequest(ctx, method, target, headers, body)
+	if err != nil {
+		return 0, nil, nil, err
+	}
 	s.logRequest(req)
 	started := time.Now()
-	requestCtx, span := s.telemetry.startRequest(ctx, method, target)
+	requestCtx, spanInfo := s.telemetry.startRequest(ctx, method, target)
 	defer func() {
-		s.telemetry.finishRequest(requestCtx, span, method, target, status, err, time.Since(started))
+		s.telemetry.finishRequest(requestCtx, spanInfo, status, err, time.Since(started))
 	}()
 	response, err := s.client().Do(req)
 	if err != nil {
@@ -320,7 +357,7 @@ func (s *Session) accessToken(ctx context.Context, resource string) (string, err
 		return "", err
 	}
 	defer unlock(lock)
-	doc := s.loadToken()
+	doc := s.loadTokenLocked()
 	if doc.RefreshToken == "" {
 		return "", &AuthError{Reason: "Teams is not signed in: run 'teams login' with the same TEAMS_DATA_DIR"}
 	}
