@@ -43,15 +43,15 @@ func DefaultIdentity() ClientIdentity {
 		UserAgent:      DefaultUserAgent,
 		AcceptLanguage: DefaultAcceptLanguage,
 		ClientVersion:  DefaultClientVersion,
-		SessionID:      os.Getenv("TEAMS_SESSION_ID"),
+		SessionID:      os.Getenv("TMS_SESSION_ID"),
 	}
-	if value := os.Getenv("TEAMS_USER_AGENT"); value != "" {
+	if value := os.Getenv("TMS_USER_AGENT"); value != "" {
 		identity.UserAgent = value
 	}
-	if value := os.Getenv("TEAMS_ACCEPT_LANGUAGE"); value != "" {
+	if value := os.Getenv("TMS_ACCEPT_LANGUAGE"); value != "" {
 		identity.AcceptLanguage = value
 	}
-	if value := os.Getenv("TEAMS_CLIENT_VERSION"); value != "" {
+	if value := os.Getenv("TMS_CLIENT_VERSION"); value != "" {
 		identity.ClientVersion = value
 	}
 	if identity.SessionID == "" {

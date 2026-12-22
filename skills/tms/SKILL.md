@@ -1,31 +1,31 @@
 ---
-name: teams-stuff
-description: Read Microsoft Teams chats, channels, messages, threads and calendar, and check current presence, with the teams CLI. Use for recent conversations, channel history, meeting chats, calendar agenda, join links and presence.
+name: tms
+description: Read Microsoft Teams chats, channels, messages, threads and calendar, and check current presence, with the tms CLI. Use for recent conversations, channel history, meeting chats, calendar agenda, join links and presence.
 ---
 
 # Microsoft Teams
 
-Use the `teams` command for anything about Teams chats, channels, messages, threads, calendar events or presence. It acts
+Use the `tms` command for anything about Teams chats, channels, messages, threads, calendar events or presence. It acts
 as the signed-in user and returns JSON with `--json`.
 
 ## Start
 
 ```bash
-teams auth status --json
+tms auth status --json
 ```
 
-If `signedIn` and `authzOk` are true, proceed. If `needsLogin` is true, ask the user to run `teams login` and approve the
+If `signedIn` and `authzOk` are true, proceed. If `needsLogin` is true, ask the user to run `tms login` and approve the
 printed code once, then continue. Read commands never prompt.
 
 ## Commands
 
 ```bash
-teams chats --json -n 20
-teams channels --json [filter]
-teams messages --json <conversation-or-team-link> -n 30
-teams messages --json <channel-id> -n 30 --thread <root-message-id>
-teams calendar --json --from today --days 7
-teams presence status --json
+tms chats --json -n 20
+tms channels --json [filter]
+tms messages --json <conversation-or-team-link> -n 30
+tms messages --json <channel-id> -n 30 --thread <root-message-id>
+tms calendar --json --from today --days 7
+tms presence status --json
 ```
 
 - `chats` lists recent chats and channels; use `id` with `messages`.

@@ -177,5 +177,5 @@ func (s *Session) Login(ctx context.Context, output io.Writer) error {
 		}
 		return nil
 	}
-	return &AuthError{Reason: "Teams sign-in expired before it was completed"}
+	return &AuthError{Reason: "tms sign-in expired before it was completed"}
 }

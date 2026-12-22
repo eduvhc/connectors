@@ -1,5 +1,5 @@
-/teams
-/cmd/teams/teams
+/tms
+/cmd/tms/tms
 *.test
 token.json
 token.lock

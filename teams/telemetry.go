@@ -24,8 +24,8 @@ import (
 )
 
 const (
-	instrumentationName = "github.com/eduvhc/teams-stuff"
-	defaultServiceName  = "teams-stuff"
+	instrumentationName = "github.com/eduvhc/tms"
+	defaultServiceName  = "tms"
 )
 
 type TelemetryOptions struct {

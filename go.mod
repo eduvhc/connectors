@@ -1,4 +1,4 @@
-module github.com/eduvhc/teams-stuff
+module github.com/eduvhc/tms
 
 go 1.27.5
 

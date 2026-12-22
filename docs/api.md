@@ -10,7 +10,7 @@ The SDK signs in as the user through the Teams desktop client's device-code flow
 | Token for a service | `POST https://login.microsoftonline.com/organizations/oauth2/v2.0/token` with `grant_type=refresh_token` and `scope={resource}/.default openid profile offline_access`, for `api.spaces.skype.com`, `presence.teams.microsoft.com` and `graph.microsoft.com` | Rotating FOCI refresh token stored in `token.json` |
 | Teams regional services and Skype token | `POST https://authsvc.teams.microsoft.com/v1.0/authz` body `{}` | Bearer token for `https://api.spaces.skype.com` |
 
-The SDK stores the refresh token, per-service access tokens and the cached `authz` Skype session in `token.json` mode `0600`, guarded by `token.lock`. A token is reused until five minutes before expiry. Refresh tokens rotate on every redemption and the new value is saved atomically. There is no background process; commands contact Microsoft only when a cached token needs renewing. If Microsoft rejects the refresh token, the SDK returns an auth error and the user runs `teams login` once.
+The SDK stores the refresh token, per-service access tokens and the cached `authz` Skype session in `token.json` mode `0600`, guarded by `token.lock`. A token is reused until five minutes before expiry. Refresh tokens rotate on every redemption and the new value is saved atomically. There is no background process; commands contact Microsoft only when a cached token needs renewing. If Microsoft rejects the refresh token, the SDK returns an auth error and the user runs `tms login` once.
 
 ## Service and endpoint map
 
@@ -42,5 +42,5 @@ The chat service returns messages with `id`, `content` (HTML for `RichText/Html`
 - Teams content calls (chats, channels, messages and calendar) are fixed GET operations. The presence layer adds typed PUT/POST methods only for the device heartbeat and the preferred override; the SDK exposes no generic request method and no send, edit, delete, react or mark-read operation. The Graph token carries the Teams client's broader pre-set scopes, so the write boundary is enforced by the API surface, not by the token.
 - Only data the signed-in user can access is returned.
 - The chat and `authz` endpoints are undocumented Teams client APIs. Keep the endpoint map in one package so URL or response drift is fixed in one place.
-- Tokens are local account material: keep them in `TEAMS_DATA_DIR`, never in Git, logs or telemetry. Do not copy a token between machines.
-- Conditional Access can refuse device-code sign-in or a particular service. `teams auth status` reports which audience failed without printing tokens; run `teams login` again if the sign-in is expired or revoked.
+- Tokens are local account material: keep them in `TMS_DATA_DIR`, never in Git, logs or telemetry. Do not copy a token between machines.
+- Conditional Access can refuse device-code sign-in or a particular service. `tms auth status` reports which audience failed without printing tokens; run `tms login` again if the sign-in is expired or revoked.

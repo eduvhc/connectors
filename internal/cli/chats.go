@@ -1,29 +1,29 @@
-package main
+package cli
 
 import (
 	"context"
 	"fmt"
 	"strings"
 
-	teams "github.com/eduvhc/teams-stuff"
+	teams "github.com/eduvhc/tms/teams"
 )
 
-func chatsCommand(ctx context.Context, args []string) int {
-	fs, asJSON := newFlags("chats")
+func (a *App) chatsCommand(ctx context.Context, args []string) int {
+	fs, asJSON := a.newFlags("chats")
 	limit := fs.Int(countFlag, teams.DefaultChatLimit, "number of chats")
 	if fs.Parse(args) != nil {
 		return 2
 	}
-	chats, err := teams.NewClient(teams.DefaultConfig()).Chats(ctx, *limit)
+	chats, err := a.client(teams.DefaultConfig()).Chats(ctx, *limit)
 	if err != nil {
-		return readError(err)
+		return a.readError(err)
 	}
 	if *asJSON {
-		writeJSON(chats)
+		a.writeJSON(chats)
 		return 0
 	}
 	if len(chats) == 0 {
-		fmt.Fprintln(stdout, "No chats found.")
+		fmt.Fprintln(a.out, "No chats found.")
 		return 0
 	}
 	for _, chat := range chats {
@@ -44,8 +44,8 @@ func chatsCommand(ctx context.Context, args []string) int {
 				line += "  | " + preview
 			}
 		}
-		fmt.Fprintln(stdout, line)
-		fmt.Fprintln(stdout, "  "+chat.ID)
+		fmt.Fprintln(a.out, line)
+		fmt.Fprintln(a.out, "  "+chat.ID)
 	}
 	return 0
 }

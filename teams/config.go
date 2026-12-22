@@ -40,17 +40,17 @@ func envOr(key, fallback string) string {
 }
 
 func defaultDataDir() string {
-	if value := os.Getenv("TEAMS_DATA_DIR"); value != "" {
+	if value := os.Getenv("TMS_DATA_DIR"); value != "" {
 		return value
 	}
 	if info, err := os.Stat("/data"); err == nil && info.IsDir() {
 		return "/data"
 	}
 	if state := os.Getenv("XDG_STATE_HOME"); state != "" {
-		return filepath.Join(state, "teams-stuff")
+		return filepath.Join(state, "tms")
 	}
 	if home, err := os.UserHomeDir(); err == nil {
-		return filepath.Join(home, ".local", "state", "teams-stuff")
+		return filepath.Join(home, ".local", "state", "tms")
 	}
 	return "/data"
 }
@@ -62,12 +62,12 @@ func DefaultConfig() Config {
 		Tenant:        DefaultTenant,
 		GraphBase:     defaultGraphBase,
 		PresenceBase:  defaultPresenceBase,
-		TimeZone:      envOr("TEAMS_TIMEZONE", localTimeZone()),
-		Credentials:   os.Getenv("TEAMS_CREDENTIALS"),
+		TimeZone:      envOr("TMS_TIMEZONE", localTimeZone()),
+		Credentials:   os.Getenv("TMS_CREDENTIALS"),
 		Identity:      DefaultIdentity(),
-		DebugHTTP:     envBool("TEAMS_DEBUG_HTTP"),
-		RequestDelay:  envDuration("TEAMS_REQUEST_DELAY"),
-		RequestJitter: envDuration("TEAMS_REQUEST_JITTER"),
+		DebugHTTP:     envBool("TMS_DEBUG_HTTP"),
+		RequestDelay:  envDuration("TMS_REQUEST_DELAY"),
+		RequestJitter: envDuration("TMS_REQUEST_JITTER"),
 	}
 }
 

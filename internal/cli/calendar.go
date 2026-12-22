@@ -1,15 +1,15 @@
-package main
+package cli
 
 import (
 	"context"
 	"fmt"
 	"time"
 
-	teams "github.com/eduvhc/teams-stuff"
+	teams "github.com/eduvhc/tms/teams"
 )
 
-func calendarCommand(ctx context.Context, args []string) int {
-	fs, asJSON := newFlags("calendar")
+func (a *App) calendarCommand(ctx context.Context, args []string) int {
+	fs, asJSON := a.newFlags("calendar")
 	fromFlag := fs.String(fromFlag, "today", "start: now, today, tomorrow, YYYY-MM-DD, or a time")
 	days := fs.Int(daysFlag, teams.DefaultCalendarDays, "number of days")
 	limit := fs.Int(limitFlag, teams.DefaultCalendarLimit, "maximum events")
@@ -18,7 +18,7 @@ func calendarCommand(ctx context.Context, args []string) int {
 		return 2
 	}
 	if *days <= 0 {
-		fmt.Fprintf(stderr, readFailedFmt+"\n", "--days must be positive")
+		fmt.Fprintf(a.err, readFailedFmt+"\n", "--days must be positive")
 		return 2
 	}
 	cfg := teams.DefaultConfig()
@@ -27,29 +27,29 @@ func calendarCommand(ctx context.Context, args []string) int {
 	}
 	location, err := time.LoadLocation(cfg.TimeZone)
 	if err != nil {
-		fmt.Fprintf(stderr, readFailedFmt+"\n", "unknown time zone: "+cfg.TimeZone)
+		fmt.Fprintf(a.err, readFailedFmt+"\n", "unknown time zone: "+cfg.TimeZone)
 		return 2
 	}
 	now := time.Now().In(location)
 	from, err := parseWhen(*fromFlag, location, now)
 	if err != nil {
-		fmt.Fprintf(stderr, readFailedFmt+"\n", err)
+		fmt.Fprintf(a.err, readFailedFmt+"\n", err)
 		return 2
 	}
 	until := from.AddDate(0, 0, *days)
 	if *fromFlag == "now" {
 		until = now.Add(time.Duration(*days) * 24 * time.Hour)
 	}
-	events, err := teams.NewClient(cfg).Calendar(ctx, teams.CalendarOptions{From: from, Until: until, Limit: *limit})
+	events, err := a.client(cfg).Calendar(ctx, teams.CalendarOptions{From: from, Until: until, Limit: *limit})
 	if err != nil {
-		return readError(err)
+		return a.readError(err)
 	}
 	if *asJSON {
-		writeJSON(events)
+		a.writeJSON(events)
 		return 0
 	}
 	if len(events) == 0 {
-		fmt.Fprintln(stdout, "No calendar events found.")
+		fmt.Fprintln(a.out, "No calendar events found.")
 		return 0
 	}
 	for _, event := range events {
@@ -67,18 +67,18 @@ func calendarCommand(ctx context.Context, args []string) int {
 				timeText += "-" + shortGraphTime(end)
 			}
 		}
-		fmt.Fprintf(stdout, "%s  %s", timeText, header)
+		fmt.Fprintf(a.out, "%s  %s", timeText, header)
 		if event.Location != "" {
-			fmt.Fprintf(stdout, " @ %s", event.Location)
+			fmt.Fprintf(a.out, " @ %s", event.Location)
 		}
 		if event.Organizer.Name != "" {
-			fmt.Fprintf(stdout, " (%s)", event.Organizer.Name)
+			fmt.Fprintf(a.out, " (%s)", event.Organizer.Name)
 		}
-		fmt.Fprintln(stdout)
+		fmt.Fprintln(a.out)
 		if event.Online && event.JoinURL != "" {
-			fmt.Fprintln(stdout, "  join: "+event.JoinURL)
+			fmt.Fprintln(a.out, "  join: "+event.JoinURL)
 		}
-		fmt.Fprintln(stdout, "  id: "+event.ID)
+		fmt.Fprintln(a.out, "  id: "+event.ID)
 	}
 	return 0
 }

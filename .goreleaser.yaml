@@ -1,11 +1,11 @@
 version: 2
 
-project_name: teams-stuff
+project_name: tms
 
 builds:
-  - id: teams
-    main: ./cmd/teams
-    binary: teams
+  - id: tms
+    main: ./cmd/tms
+    binary: tms
     env:
       - CGO_ENABLED=0
     goos:
@@ -38,21 +38,21 @@ release:
   prerelease: auto
 
 homebrew_casks:
-  - name: teams-stuff
+  - name: tms
     binaries:
-      - teams
+      - tms
     repository:
       owner: eduvhc
       name: homebrew-tap
       branch: main
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
     directory: Casks
-    homepage: "https://github.com/eduvhc/teams-stuff"
-    description: "Read-only Microsoft Teams SDK and CLI for chats, channels, messages and calendar"
+    homepage: "https://github.com/eduvhc/tms"
+    description: "Microsoft Teams from your terminal."
     license: MIT
     hooks:
       post:
         install_steps: |
           on_macos do
-            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/teams"]
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/tms"]
           end

@@ -29,7 +29,7 @@ func (s *Session) accessToken(ctx context.Context, resource string) (string, err
 	defer unlock(lock)
 	doc := s.loadTokenLocked()
 	if doc.RefreshToken == "" {
-		return "", &AuthError{Reason: "Teams is not signed in: run 'teams login' with the same TEAMS_DATA_DIR"}
+		return "", &AuthError{Reason: "tms is not signed in: run 'tms login' with the same TMS_DATA_DIR"}
 	}
 	now := s.cfg.Now()
 	if token, ok := doc.AudienceTokens[resource]; ok && token.AccessToken != "" && token.ExpiresAt > float64(now.Unix()+DefaultMargin) {
@@ -57,7 +57,7 @@ func (s *Session) accessToken(ctx context.Context, resource string) (string, err
 			if description == "" {
 				description = code
 			}
-			return "", &AuthError{Reason: fmt.Sprintf("Teams sign-in expired or was revoked (%s): run 'teams login'", description), Permanent: true}
+			return "", &AuthError{Reason: fmt.Sprintf("tms sign-in expired or was revoked (%s): run 'tms login'", description), Permanent: true}
 		}
 		return "", apiErr
 	}
