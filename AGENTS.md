@@ -2,4 +2,4 @@
 
 This repository contains `tms`, a CLI and Go SDK for Microsoft Teams with a read-only Teams content surface plus a small presence-status layer. Agents using the tool should follow [skills/tms/SKILL.md](skills/tms/SKILL.md): check `tms auth status --json`; if it is signed in, proceed, and if it needs sign-in ask the user to run `tms login`.
 
-For repository changes: keep Teams content operations read-only, keep presence writes limited to the typed session and preferred-status methods, run `go test ./...` and `go vet ./...`, and keep `docs/api.md` current when an endpoint or response shape changes.
+For repository changes: keep Teams content operations read-only, keep presence writes limited to the typed session and preferred-status methods, run `go test ./...` and `go vet ./...`, and keep `docs/upstream-api.md` current when an endpoint or response shape changes.
