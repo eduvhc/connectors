@@ -142,6 +142,10 @@ The package is read-only by construction: data calls are fixed GET operations an
 
 Only data the signed-in account can access is returned. The chat and `authz` services are undocumented Teams client APIs and can change without notice; `teams auth status` and clear errors show when Microsoft changes paths. Conditional Access can still refuse device-code sign-in or a particular service.
 
+## Client identity
+
+The client sends the same Windows Teams desktop identity on every call. The defaults live in `identity.go`: User-Agent, `Accept-Language` and the Teams client version. Override them with `TEAMS_USER_AGENT`, `TEAMS_ACCEPT_LANGUAGE` and `TEAMS_CLIENT_VERSION` when the desktop client moves.
+
 ## Development
 
 ```bash

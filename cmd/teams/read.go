@@ -12,29 +12,35 @@ import (
 	teams "github.com/eduvhc/teams-stuff"
 )
 
+const (
+	jsonFlag      = "json"
+	countFlag     = "n"
+	readFailedFmt = "Teams read failed: %v"
+)
+
 func newFlags(name string) (*flag.FlagSet, *bool) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	return fs, fs.Bool("json", false, "print JSON")
+	return fs, fs.Bool(jsonFlag, false, "print JSON")
 }
 
 func writeJSON(value any) {
 	encoded, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
-		fmt.Fprintln(stderr, "Teams read failed:", err)
+		fmt.Fprintf(stderr, readFailedFmt+"\n", err)
 		return
 	}
 	fmt.Fprintln(stdout, string(encoded))
 }
 
 func readError(err error) int {
-	fmt.Fprintln(stderr, "Teams read failed:", err)
+	fmt.Fprintf(stderr, readFailedFmt+"\n", err)
 	return 1
 }
 
 func chatsCommand(ctx context.Context, args []string) int {
 	fs, asJSON := newFlags("chats")
-	limit := fs.Int("n", 50, "number of chats")
+	limit := fs.Int(countFlag, teams.DefaultChatLimit, "number of chats")
 	if fs.Parse(args) != nil {
 		return 2
 	}
@@ -115,9 +121,9 @@ func channelsCommand(ctx context.Context, args []string) int {
 
 func messagesCommand(ctx context.Context, args []string) int {
 	fs, asJSON := newFlags("messages")
-	limit := fs.Int("n", 30, "number of messages")
+	limit := fs.Int(countFlag, teams.DefaultMessageLimit, "number of messages")
 	threadRoot := fs.String("thread", "", "show replies under a root message id")
-	if fs.Parse(reorderFlags(args, map[string]bool{"n": true, "thread": true})) != nil {
+	if fs.Parse(reorderFlags(args, map[string]bool{countFlag: true, "thread": true})) != nil {
 		return 2
 	}
 	if fs.NArg() != 1 {
@@ -168,14 +174,14 @@ func messagesCommand(ctx context.Context, args []string) int {
 func calendarCommand(ctx context.Context, args []string) int {
 	fs, asJSON := newFlags("calendar")
 	fromFlag := fs.String("from", "today", "start: now, today, tomorrow, YYYY-MM-DD, or a time")
-	days := fs.Int("days", 7, "number of days")
-	limit := fs.Int("limit", 100, "maximum events")
+	days := fs.Int("days", teams.DefaultCalendarDays, "number of days")
+	limit := fs.Int("limit", teams.DefaultCalendarLimit, "maximum events")
 	zoneFlag := fs.String("timezone", "", "IANA time zone")
 	if fs.Parse(args) != nil {
 		return 2
 	}
 	if *days <= 0 {
-		fmt.Fprintln(stderr, "Teams read failed: --days must be positive")
+		fmt.Fprintf(stderr, readFailedFmt+"\n", "--days must be positive")
 		return 2
 	}
 	cfg := teams.DefaultConfig()
@@ -184,13 +190,13 @@ func calendarCommand(ctx context.Context, args []string) int {
 	}
 	location, err := time.LoadLocation(cfg.TimeZone)
 	if err != nil {
-		fmt.Fprintln(stderr, "Teams read failed: unknown time zone:", cfg.TimeZone)
+		fmt.Fprintf(stderr, readFailedFmt+"\n", "unknown time zone: "+cfg.TimeZone)
 		return 2
 	}
 	now := time.Now().In(location)
 	from, err := parseWhen(*fromFlag, location, now)
 	if err != nil {
-		fmt.Fprintln(stderr, "Teams read failed:", err)
+		fmt.Fprintf(stderr, readFailedFmt+"\n", err)
 		return 2
 	}
 	until := from.AddDate(0, 0, *days)

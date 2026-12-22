@@ -99,18 +99,18 @@ func (c *Client) Calendar(ctx context.Context, options CalendarOptions) ([]Calen
 	}
 	until := options.Until
 	if until.IsZero() {
-		until = from.AddDate(0, 0, 7)
+		until = from.AddDate(0, 0, DefaultCalendarDays)
 	}
 	if !until.After(from) {
 		return nil, fmt.Errorf("calendar end must be after start")
 	}
-	limit := clampLimit(options.Limit, 100)
+	limit := clampLimit(options.Limit, DefaultCalendarLimit)
 	query := url.Values{}
 	query.Set("startDateTime", from.UTC().Format("2006-01-02T15:04:05Z"))
 	query.Set("endDateTime", until.UTC().Format("2006-01-02T15:04:05Z"))
 	query.Set("$select", "id,subject,start,end,organizer,location,onlineMeeting,isAllDay,showAs,responseStatus,webLink,bodyPreview")
 	query.Set("$orderby", "start/dateTime")
-	query.Set("$top", strconv.Itoa(min(limit, 100)))
+	query.Set("$top", strconv.Itoa(min(limit, calendarPageSize)))
 	target := c.session.cfg.GraphBase + "/me/calendarView?" + query.Encode()
 	var events []CalendarEvent
 	for target != "" && len(events) < limit {

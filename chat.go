@@ -4,18 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"html"
+	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-)
-
-const (
-	defaultListLimit = 50
-	maxListLimit     = 1000
-	maxPageSize      = 200
 )
 
 type rawConversation struct {
@@ -53,13 +48,6 @@ type rawMessagesResponse struct {
 	Metadata pagingMetadata `json:"_metadata"`
 }
 
-func chatHeaders(skypeToken string) map[string]string {
-	return map[string]string{
-		"Authentication":      "skypetoken=" + skypeToken,
-		"x-ms-client-version": teamsClientVersion,
-	}
-}
-
 func clampLimit(limit, fallback int) int {
 	if limit <= 0 {
 		return fallback
@@ -69,7 +57,7 @@ func clampLimit(limit, fallback int) int {
 
 func decodeResponse(body []byte, target any, name string) error {
 	if err := json.Unmarshal(body, target); err != nil {
-		return &APIError{Status: 200, Body: "unreadable " + name + " response"}
+		return &APIError{Status: http.StatusOK, Body: "unreadable " + name + " response"}
 	}
 	return nil
 }
@@ -162,12 +150,12 @@ func memberNames(raw json.RawMessage) []string {
 }
 
 func (c *Client) conversations(ctx context.Context, limit int, kind string) ([]Conversation, error) {
-	limit = clampLimit(limit, defaultListLimit)
+	limit = clampLimit(limit, DefaultChatLimit)
 	skype, err := c.session.skypeSession(ctx)
 	if err != nil {
 		return nil, err
 	}
-	headers := chatHeaders(skype.SkypeToken)
+	headers := c.session.cfg.Identity.chatHeaders(skype.SkypeToken)
 	pageSize := maxPageSize
 	if kind == "" && limit < pageSize {
 		pageSize = limit
@@ -211,12 +199,12 @@ func (c *Client) Conversations(ctx context.Context, limit int) ([]Conversation, 
 }
 
 func (c *Client) Messages(ctx context.Context, conversationID string, options MessageOptions) ([]Message, error) {
-	limit := clampLimit(options.Limit, defaultListLimit)
+	limit := clampLimit(options.Limit, DefaultMessageLimit)
 	skype, err := c.session.skypeSession(ctx)
 	if err != nil {
 		return nil, err
 	}
-	headers := chatHeaders(skype.SkypeToken)
+	headers := c.session.cfg.Identity.chatHeaders(skype.SkypeToken)
 	targetID := conversationID
 	if options.ThreadRoot != "" {
 		targetID += ";messageid=" + options.ThreadRoot

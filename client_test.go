@@ -320,7 +320,7 @@ func TestConversationsAndChatsPagination(t *testing.T) {
 				http.Error(w, "bad skype token", http.StatusUnauthorized)
 				return
 			}
-			if r.Header.Get("x-ms-client-version") != teamsClientVersion {
+			if r.Header.Get("x-ms-client-version") != DefaultClientVersion {
 				http.Error(w, "missing client version", http.StatusBadRequest)
 				return
 			}
@@ -717,11 +717,11 @@ func TestLoginDeviceCodePollsAndSavesToken(t *testing.T) {
 func TestDefaultClientLooksLikeWindowsTeams(t *testing.T) {
 	cfg := DefaultConfig()
 	for _, part := range []string{"Windows NT 10.0; Win64; x64", "Edg/159", "Teams/26213"} {
-		if !strings.Contains(cfg.UserAgent, part) {
-			t.Fatalf("default user agent missing %q: %q", part, cfg.UserAgent)
+		if !strings.Contains(cfg.Identity.UserAgent, part) {
+			t.Fatalf("default user agent missing %q: %q", part, cfg.Identity.UserAgent)
 		}
 	}
-	if teamsClientVersion == "" {
+	if DefaultClientVersion == "" {
 		t.Fatal("missing Teams client version")
 	}
 }

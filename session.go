@@ -86,7 +86,7 @@ func NewSession(cfg Config) *Session {
 	client := cfg.HTTPClient
 	if client == nil {
 		client = &http.Client{
-			Timeout: 30 * time.Second,
+			Timeout: defaultHTTPTimeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			},
@@ -96,21 +96,21 @@ func NewSession(cfg Config) *Session {
 }
 
 func (s *Session) ensureDataDir() error {
-	if err := os.MkdirAll(s.cfg.DataDir, 0o700); err != nil {
+	if err := os.MkdirAll(s.cfg.DataDir, privateDirMode); err != nil {
 		return err
 	}
-	return os.Chmod(s.cfg.DataDir, 0o700)
+	return os.Chmod(s.cfg.DataDir, privateDirMode)
 }
 
 func (s *Session) tokenPath() string {
-	return filepath.Join(s.cfg.DataDir, "token.json")
+	return filepath.Join(s.cfg.DataDir, tokenFileName)
 }
 
 func (s *Session) lock() (*os.File, error) {
 	if err := s.ensureDataDir(); err != nil {
 		return nil, err
 	}
-	file, err := os.OpenFile(filepath.Join(s.cfg.DataDir, "token.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	file, err := os.OpenFile(filepath.Join(s.cfg.DataDir, tokenLockFileName), os.O_CREATE|os.O_RDWR, privateFileMode)
 	if err != nil {
 		return nil, err
 	}
@@ -124,6 +124,10 @@ func (s *Session) lock() (*os.File, error) {
 func unlock(file *os.File) {
 	_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
 	_ = file.Close()
+}
+
+func isSuccess(status int) bool {
+	return status >= http.StatusOK && status < http.StatusMultipleChoices
 }
 
 func (s *Session) loadToken() TokenDocument {
@@ -182,8 +186,8 @@ func (s *Session) saveToken(doc TokenDocument) error {
 	}
 	encoded = append(encoded, '\n')
 	target := s.tokenPath()
-	temporary := target + ".new"
-	file, err := os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	temporary := target + tokenTempSuffix
+	file, err := os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, privateFileMode)
 	if err != nil {
 		return err
 	}
@@ -191,7 +195,7 @@ func (s *Session) saveToken(doc TokenDocument) error {
 		file.Close()
 		return err
 	}
-	if err := file.Chmod(0o600); err != nil {
+	if err := file.Chmod(privateFileMode); err != nil {
 		file.Close()
 		return err
 	}
@@ -231,9 +235,9 @@ func (s *Session) request(ctx context.Context, method, target string, headers ma
 	if err != nil {
 		return 0, nil, nil, err
 	}
-	req.Header.Set("User-Agent", s.cfg.UserAgent)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Accept-Language", s.cfg.AcceptLanguage)
+	for key, value := range s.cfg.Identity.baseHeaders() {
+		req.Header.Set(key, value)
+	}
 	for key, value := range headers {
 		req.Header.Set(key, value)
 	}
@@ -247,7 +251,7 @@ func (s *Session) request(ctx context.Context, method, target string, headers ma
 }
 
 func scopeFor(resource string) string {
-	return resource + "/.default openid profile offline_access"
+	return resource + scopeSuffix
 }
 
 func tokenExpiry(now time.Time, expiresIn int64, fallback time.Duration) float64 {
@@ -276,15 +280,15 @@ func (s *Session) accessToken(ctx context.Context, resource string) (string, err
 		clientID = s.cfg.ClientID
 	}
 	form := url.Values{}
-	form.Set("client_id", clientID)
-	form.Set("grant_type", "refresh_token")
-	form.Set("refresh_token", doc.RefreshToken)
-	form.Set("scope", scopeFor(resource))
+	form.Set(formClientID, clientID)
+	form.Set(formGrantType, grantRefresh)
+	form.Set(formRefreshToken, doc.RefreshToken)
+	form.Set(formScope, scopeFor(resource))
 	status, body, err := s.postForm(ctx, s.cfg.TokenURL, form)
 	if err != nil {
 		return "", err
 	}
-	if status < 200 || status >= 300 {
+	if !isSuccess(status) {
 		apiErr := newAPIError(status, body)
 		code, _ := apiErr.Payload["error"].(string)
 		if (status == 400 || status == 401) && (code == "invalid_grant" || code == "interaction_required" || code == "consent_required" || code == "login_required") {
@@ -312,7 +316,7 @@ func (s *Session) accessToken(ctx context.Context, resource string) (string, err
 	}
 	doc.AudienceTokens[resource] = CachedToken{
 		AccessToken: response.AccessToken,
-		ExpiresAt:   tokenExpiry(now, response.ExpiresIn, time.Hour),
+		ExpiresAt:   tokenExpiry(now, response.ExpiresIn, defaultTokenLifetime),
 	}
 	if err := s.saveToken(doc); err != nil {
 		return "", err
@@ -349,12 +353,11 @@ func (s *Session) skypeSession(ctx context.Context) (*skypeSession, error) {
 	if err != nil {
 		return nil, err
 	}
-	headers := map[string]string{"Authorization": "Bearer " + spacesToken, "Content-Type": "application/json"}
-	status, _, body, err := s.request(ctx, http.MethodPost, s.cfg.AuthzURL, headers, []byte("{}"))
+	status, _, body, err := s.request(ctx, http.MethodPost, s.cfg.AuthzURL, s.cfg.Identity.bearerHeaders(spacesToken), []byte("{}"))
 	if err != nil {
 		return nil, err
 	}
-	if status < 200 || status >= 300 {
+	if !isSuccess(status) {
 		return nil, newAPIError(status, body)
 	}
 	var response struct {
@@ -384,7 +387,7 @@ func (s *Session) skypeSession(ctx context.Context) (*skypeSession, error) {
 	err = s.updateToken(func(doc *TokenDocument) error {
 		doc.SkypeSession = &CachedSkypeSession{
 			SkypeToken: session.SkypeToken,
-			ExpiresAt:  tokenExpiry(now, response.Tokens.ExpiresIn, 45*time.Minute),
+			ExpiresAt:  tokenExpiry(now, response.Tokens.ExpiresIn, defaultSkypeLifetime),
 			Region:     session.Region,
 			ChatBase:   session.ChatBase,
 		}
@@ -401,16 +404,12 @@ func (s *Session) graphGet(ctx context.Context, target string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	headers := map[string]string{
-		"Authorization": "Bearer " + token,
-		"Prefer":        fmt.Sprintf(`outlook.timezone="%s"`, s.cfg.TimeZone),
-	}
-	return s.getWithRetry(ctx, target, headers)
+	return s.getWithRetry(ctx, target, s.cfg.Identity.graphHeaders(token, s.cfg.TimeZone))
 }
 
 func (s *Session) getWithRetry(ctx context.Context, target string, headers map[string]string) ([]byte, error) {
 	var lastErr error
-	for attempt := 0; attempt < 3; attempt++ {
+	for attempt := 0; attempt < maxRequestAttempts; attempt++ {
 		status, responseHeaders, body, err := s.request(ctx, http.MethodGet, target, headers, nil)
 		if err == nil && status >= 200 && status < 300 {
 			return body, nil
@@ -420,10 +419,10 @@ func (s *Session) getWithRetry(ctx context.Context, target string, headers map[s
 		} else {
 			lastErr = newAPIError(status, body)
 		}
-		if attempt == 2 || !isRetryable(lastErr) {
+		if attempt == maxRequestAttempts-1 || !isRetryable(lastErr) {
 			return nil, lastErr
 		}
-		s.cfg.Sleep(retryDelay(responseHeaders.Get("Retry-After"), attempt))
+		s.cfg.Sleep(retryDelay(responseHeaders.Get(headerRetryAfter), attempt))
 	}
 	return nil, lastErr
 }
@@ -439,13 +438,13 @@ func isRetryable(err error) bool {
 func retryDelay(header string, attempt int) time.Duration {
 	if header != "" {
 		if seconds, err := strconv.Atoi(header); err == nil && seconds >= 0 {
-			return time.Duration(min(seconds, 30)) * time.Second
+			return min(time.Duration(seconds)*time.Second, maxRetryAfter)
 		}
 		if parsed, err := http.ParseTime(header); err == nil {
-			if delay := time.Until(parsed); delay > 0 && delay <= 30*time.Second {
+			if delay := time.Until(parsed); delay > 0 && delay <= maxRetryAfter {
 				return delay
 			}
 		}
 	}
-	return time.Duration(500*(attempt+1)) * time.Millisecond
+	return time.Duration(attempt+1) * retryBaseDelay
 }

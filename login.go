@@ -52,7 +52,7 @@ func jwtClaims(token string) map[string]any {
 }
 
 func (s *Session) postForm(ctx context.Context, target string, form url.Values) (int, []byte, error) {
-	headers := map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
+	headers := s.cfg.Identity.formHeaders()
 	status, _, body, err := s.request(ctx, http.MethodPost, target, headers, []byte(form.Encode()))
 	if err != nil {
 		return 0, nil, err
@@ -62,13 +62,13 @@ func (s *Session) postForm(ctx context.Context, target string, form url.Values) 
 
 func (s *Session) startDeviceCode(ctx context.Context) (*DeviceCode, error) {
 	form := url.Values{}
-	form.Set("client_id", s.cfg.ClientID)
-	form.Set("scope", scopeFor(AudienceSpaces))
+	form.Set(formClientID, s.cfg.ClientID)
+	form.Set(formScope, scopeFor(AudienceSpaces))
 	status, body, err := s.postForm(ctx, s.cfg.DeviceURL, form)
 	if err != nil {
 		return nil, err
 	}
-	if status < 200 || status >= 300 {
+	if !isSuccess(status) {
 		return nil, newAPIError(status, body)
 	}
 	var device DeviceCode
@@ -80,14 +80,14 @@ func (s *Session) startDeviceCode(ctx context.Context) (*DeviceCode, error) {
 
 func (s *Session) pollDeviceCode(ctx context.Context, deviceCode string) (*tokenResponse, error) {
 	form := url.Values{}
-	form.Set("client_id", s.cfg.ClientID)
-	form.Set("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
-	form.Set("device_code", deviceCode)
+	form.Set(formClientID, s.cfg.ClientID)
+	form.Set(formGrantType, grantDeviceCode)
+	form.Set(formDeviceCode, deviceCode)
 	status, body, err := s.postForm(ctx, s.cfg.TokenURL, form)
 	if err != nil {
 		return nil, err
 	}
-	if status < 200 || status >= 300 {
+	if !isSuccess(status) {
 		apiErr := newAPIError(status, body)
 		code, _ := apiErr.Payload["error"].(string)
 		switch code {
@@ -138,10 +138,10 @@ func (s *Session) Login(ctx context.Context, output io.Writer) error {
 		message = fmt.Sprintf("Open %s and enter %s", device.VerificationURI, device.UserCode)
 	}
 	fmt.Fprintln(output, message)
-	interval := max(device.Interval, 1)
+	interval := max(device.Interval, defaultDeviceCodeEvery)
 	expires := device.ExpiresIn
 	if expires <= 0 {
-		expires = 900
+		expires = defaultDeviceCodeTTL
 	}
 	deadline := time.Now().Add(time.Duration(expires) * time.Second)
 	for time.Now().Before(deadline) {
@@ -153,14 +153,14 @@ func (s *Session) Login(ctx context.Context, output io.Writer) error {
 			continue
 		}
 		if errors.Is(err, errSlowDown) {
-			interval += 5
+			interval += slowDownIncrement
 			continue
 		}
 		if err != nil {
 			return err
 		}
 		if response.RefreshToken == "" {
-			return &APIError{Status: 200, Body: "sign-in returned no refresh token"}
+			return &APIError{Status: http.StatusOK, Body: "sign-in returned no refresh token"}
 		}
 		claims := jwtClaims(response.IDToken)
 		user, _ := claims["preferred_username"].(string)
