@@ -6,6 +6,10 @@ It signs in with Microsoft's device-code flow through the Teams desktop client I
 
 ## Install
 
+Prebuilt binaries for macOS and Linux (amd64/arm64) are attached to each [GitHub release](https://github.com/eduvhc/teams-stuff/releases). Download the archive for your OS, extract it, and put `teams` on your `PATH`.
+
+Or install with Go:
+
 ```bash
 go install github.com/eduvhc/teams-stuff/cmd/teams@latest
 ```
@@ -15,6 +19,17 @@ Or from a checkout:
 ```bash
 go run ./cmd/teams login
 ```
+
+## Releasing
+
+Release a version by creating and pushing a tag:
+
+```bash
+git tag -a v0.1.0 -m "v0.1.0"
+git push origin v0.1.0
+```
+
+The tag runs `go test ./...` and GoReleaser through [`.github/workflows/release.yml`](.github/workflows/release.yml), publishing archives, checksums and notes to GitHub Releases. `teams --version` reports the tagged version.
 
 ## Authentication and automatic renewal
 

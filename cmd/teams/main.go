@@ -12,8 +12,9 @@ import (
 )
 
 var (
-	stdout = os.Stdout
-	stderr = os.Stderr
+	stdout  = os.Stdout
+	stderr  = os.Stderr
+	version = "dev"
 )
 
 func loginCommand(ctx context.Context) int {
@@ -26,7 +27,7 @@ func loginCommand(ctx context.Context) int {
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "usage: teams login|auth status|chats|channels|messages|calendar")
+	fmt.Fprintln(w, "usage: teams login|auth status|chats|channels|messages|calendar|version")
 }
 
 func run(ctx context.Context, args []string) int {
@@ -47,6 +48,9 @@ func run(ctx context.Context, args []string) int {
 		return messagesCommand(ctx, args[1:])
 	case "calendar":
 		return calendarCommand(ctx, args[1:])
+	case "version", "--version":
+		fmt.Fprintln(stdout, version)
+		return 0
 	case "help", "-h", "--help":
 		usage(stdout)
 		return 0
