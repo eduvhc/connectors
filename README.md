@@ -79,7 +79,7 @@ services:
   app:
     environment:
       TEAMS_DATA_DIR: /data
-      TEAMS_CREDENTIALS_FILE: /run/secrets/teams_credentials
+      TEAMS_CREDENTIALS: /run/secrets/teams_credentials
     volumes:
       - /var/lib/teams-stuff:/data
     secrets:
@@ -90,7 +90,7 @@ secrets:
     file: ./teams_credentials.json
 ```
 
-`TEAMS_CREDENTIALS_FILE` is a path to the saved JSON or to a bare refresh token. `TEAMS_CREDENTIALS` holds the same value directly or a path to it. On the first command, an empty data directory is seeded from it and written as `token.json` with mode `0600`; later runs use and rotate that local file. An existing `token.json` always wins over the seed, so remove it to re-seed from a new secret. Keep one active machine per saved sign-in, or copy the rotated `token.json` before moving the sign-in to another machine.
+`TEAMS_CREDENTIALS` holds the saved JSON, a bare refresh token, or a path to a file with either. When it is a path, it is read once and the result is seeded into an empty `TEAMS_DATA_DIR` as `token.json` with mode `0600`; later runs use and rotate that local file. An existing `token.json` always wins over the seed, so remove it to re-seed from a new secret. Keep one active machine per saved sign-in, or copy the rotated `token.json` before moving the sign-in to another machine.
 
 ## SDK
 

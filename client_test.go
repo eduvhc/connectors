@@ -192,7 +192,7 @@ func TestCredentialsSeedAndKeepRotatedState(t *testing.T) {
 	}
 }
 
-func TestCredentialsFileAndPathSeedRawToken(t *testing.T) {
+func TestCredentialsPathSeedsRawToken(t *testing.T) {
 	m := newTestMicrosoft(t)
 	cfg := testConfig(m)
 	cfg.DataDir = t.TempDir()
@@ -200,7 +200,7 @@ func TestCredentialsFileAndPathSeedRawToken(t *testing.T) {
 	if err := os.WriteFile(path, []byte("raw-refresh-token\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg.CredentialsFile = path
+	cfg.Credentials = path
 	client := NewClient(cfg)
 	if _, err := client.Session().accessToken(context.Background(), AudienceSpaces); err != nil {
 		t.Fatal(err)
@@ -318,6 +318,10 @@ func TestConversationsAndChatsPagination(t *testing.T) {
 		if r.URL.Path == "/chat/v1/users/ME/conversations" {
 			if r.Header.Get("Authentication") != "skypetoken=skype-token" {
 				http.Error(w, "bad skype token", http.StatusUnauthorized)
+				return
+			}
+			if r.Header.Get("x-ms-client-version") != teamsClientVersion {
+				http.Error(w, "missing client version", http.StatusBadRequest)
 				return
 			}
 			if r.URL.Query().Get("syncState") == "older" {
@@ -707,6 +711,18 @@ func TestLoginDeviceCodePollsAndSavesToken(t *testing.T) {
 	info, err := os.Stat(filepath.Join(cfg.DataDir, "token.json"))
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("token file permissions: %v %v", info, err)
+	}
+}
+
+func TestDefaultClientLooksLikeWindowsTeams(t *testing.T) {
+	cfg := DefaultConfig()
+	for _, part := range []string{"Windows NT 10.0; Win64; x64", "Edg/159", "Teams/26213"} {
+		if !strings.Contains(cfg.UserAgent, part) {
+			t.Fatalf("default user agent missing %q: %q", part, cfg.UserAgent)
+		}
+	}
+	if teamsClientVersion == "" {
+		t.Fatal("missing Teams client version")
 	}
 }
 

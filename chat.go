@@ -53,6 +53,13 @@ type rawMessagesResponse struct {
 	Metadata pagingMetadata `json:"_metadata"`
 }
 
+func chatHeaders(skypeToken string) map[string]string {
+	return map[string]string{
+		"Authentication":      "skypetoken=" + skypeToken,
+		"x-ms-client-version": teamsClientVersion,
+	}
+}
+
 func clampLimit(limit, fallback int) int {
 	if limit <= 0 {
 		return fallback
@@ -160,7 +167,7 @@ func (c *Client) conversations(ctx context.Context, limit int, kind string) ([]C
 	if err != nil {
 		return nil, err
 	}
-	headers := map[string]string{"Authentication": "skypetoken=" + skype.SkypeToken}
+	headers := chatHeaders(skype.SkypeToken)
 	pageSize := maxPageSize
 	if kind == "" && limit < pageSize {
 		pageSize = limit
@@ -209,7 +216,7 @@ func (c *Client) Messages(ctx context.Context, conversationID string, options Me
 	if err != nil {
 		return nil, err
 	}
-	headers := map[string]string{"Authentication": "skypetoken=" + skype.SkypeToken}
+	headers := chatHeaders(skype.SkypeToken)
 	targetID := conversationID
 	if options.ThreadRoot != "" {
 		targetID += ";messageid=" + options.ThreadRoot

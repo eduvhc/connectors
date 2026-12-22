@@ -12,8 +12,9 @@ import (
 const (
 	DefaultClientID    = "1fec8e78-bce4-4aaf-ab1b-5451cc387264"
 	DefaultTenant      = "organizations"
-	DefaultUserAgent   = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0 Teams/24295.605.3225.8804/49"
+	DefaultUserAgent   = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.4402.72 Teams/26213.1006.5011.1671/49"
 	DefaultAcceptLang  = "en-US,en;q=0.9"
+	teamsClientVersion = "1415/25021922252"
 	DefaultMargin      = 300
 	DefaultMaxResponse = 16 << 20
 	AudienceSpaces     = "https://api.spaces.skype.com"
@@ -34,7 +35,6 @@ type Config struct {
 	GraphBase        string
 	TimeZone         string
 	Credentials      string
-	CredentialsFile  string
 	HTTPClient       *http.Client
 	Now              func() time.Time
 	Sleep            func(time.Duration)
@@ -68,15 +68,14 @@ func defaultDataDir() string {
 
 func DefaultConfig() Config {
 	return Config{
-		DataDir:         defaultDataDir(),
-		ClientID:        envOr("TEAMS_CLIENT_ID", DefaultClientID),
-		Tenant:          envOr("TEAMS_TENANT", DefaultTenant),
-		GraphBase:       defaultGraphBase,
-		TimeZone:        envOr("TEAMS_TIMEZONE", localTimeZone()),
-		Credentials:     os.Getenv("TEAMS_CREDENTIALS"),
-		CredentialsFile: os.Getenv("TEAMS_CREDENTIALS_FILE"),
-		UserAgent:       DefaultUserAgent,
-		AcceptLanguage:  DefaultAcceptLang,
+		DataDir:        defaultDataDir(),
+		ClientID:       envOr("TEAMS_CLIENT_ID", DefaultClientID),
+		Tenant:         envOr("TEAMS_TENANT", DefaultTenant),
+		GraphBase:      defaultGraphBase,
+		TimeZone:       envOr("TEAMS_TIMEZONE", localTimeZone()),
+		Credentials:    os.Getenv("TEAMS_CREDENTIALS"),
+		UserAgent:      envOr("TEAMS_USER_AGENT", DefaultUserAgent),
+		AcceptLanguage: DefaultAcceptLang,
 	}
 }
 
@@ -116,7 +115,6 @@ func (c Config) withDefaults() Config {
 	setDefault(&c.GraphBase, d.GraphBase)
 	setDefault(&c.TimeZone, d.TimeZone)
 	setDefault(&c.Credentials, d.Credentials)
-	setDefault(&c.CredentialsFile, d.CredentialsFile)
 	if c.Now == nil {
 		c.Now = time.Now
 	}

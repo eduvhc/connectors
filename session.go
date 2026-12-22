@@ -145,15 +145,12 @@ func (s *Session) loadToken() TokenDocument {
 
 func (s *Session) credentialsToken() TokenDocument {
 	raw := strings.TrimSpace(s.cfg.Credentials)
-	if path := s.cfg.CredentialsFile; path != "" {
-		if data, err := os.ReadFile(path); err == nil {
+	if raw == "" {
+		return TokenDocument{}
+	}
+	if info, err := os.Stat(raw); err == nil && !info.IsDir() {
+		if data, err := os.ReadFile(raw); err == nil {
 			raw = strings.TrimSpace(string(data))
-		}
-	} else if raw != "" {
-		if info, err := os.Stat(raw); err == nil && !info.IsDir() {
-			if data, err := os.ReadFile(raw); err == nil {
-				raw = strings.TrimSpace(string(data))
-			}
 		}
 	}
 	if raw == "" {
