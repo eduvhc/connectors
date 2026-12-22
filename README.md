@@ -4,6 +4,17 @@ A small read-only Go SDK and CLI for Microsoft Teams using your own account. Rea
 
 It signs in with Microsoft's device-code flow through the Teams desktop client ID, stores the refresh token locally with mode `0600`, and mints per-service tokens from it. Chats, messages and threads come from the Teams chat service; channels and calendar come from Microsoft Graph with the Teams client's existing grant. The endpoint map and permission findings are in [docs/api.md](docs/api.md).
 
+## Quick start
+
+```bash
+brew trust eduvhc/tap
+brew install --cask eduvhc/tap/teams-stuff
+teams login
+teams chats --json -n 5
+```
+
+`teams login` prints one URL and code; approve it once. Everything after that works without more setup.
+
 ## Install
 
 With Homebrew:
@@ -142,9 +153,50 @@ The package is read-only by construction: data calls are fixed GET operations an
 
 Only data the signed-in account can access is returned. The chat and `authz` services are undocumented Teams client APIs and can change without notice; `teams auth status` and clear errors show when Microsoft changes paths. Conditional Access can still refuse device-code sign-in or a particular service.
 
-## Client identity
+## Client identity, pacing and diagnostics
 
-The client sends the same Windows Teams desktop identity on every call. The defaults live in `identity.go`: User-Agent, `Accept-Language` and the Teams client version. Override them with `TEAMS_USER_AGENT`, `TEAMS_ACCEPT_LANGUAGE` and `TEAMS_CLIENT_VERSION` when the desktop client moves.
+The client sends the same Windows Teams desktop identity on every call. Defaults live in `identity.go`: User-Agent, `Accept-Language`, Teams client version and a per-process session id. Override them with `TEAMS_USER_AGENT`, `TEAMS_ACCEPT_LANGUAGE`, `TEAMS_CLIENT_VERSION` and `TEAMS_SESSION_ID`. Every request gets its own `x-ms-correlation-id`, cookies are kept in a jar, and HTTP/2 and connection reuse come from the default transport.
+
+Optional knobs:
+
+- `TEAMS_REQUEST_DELAY=150ms` and `TEAMS_REQUEST_JITTER=150ms` add pacing before requests; both default to off.
+- `TEAMS_DEBUG_HTTP=true` logs each request method, URL and redacted headers to stderr. Authorization, authentication and cookie values are replaced with `<redacted>`.
+
+## Telemetry
+
+The client emits OpenTelemetry traces and metrics by default as a layer over the core session. No configuration is needed: if no collector endpoint is present the telemetry layer is a no-op and nothing is sent or logged.
+
+Set any standard OTLP HTTP variable to export:
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+export OTEL_SERVICE_NAME=teams-stuff
+```
+
+Standard `OTEL_EXPORTER_OTLP_*`, `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` settings are honoured; `OTEL_SDK_DISABLED=true` turns export off. The CLI flushes and shuts down export before exit.
+
+It emits HTTP spans and two metrics:
+
+- `teams.client.requests` — count by HTTP method, server host and status code
+- `teams.client.request.duration` — seconds by HTTP method and server host
+
+No message content, URLs, headers or credentials are included in spans or metrics. SDK users call `teams.InitTelemetry` before creating a client and `Shutdown` when done; the CLI already does this.
+
+## Architecture
+
+The package is layered around a small core:
+
+| File | Layer |
+| --- | --- |
+| `identity.go`, `defaults.go`, `config.go` | Profile and configuration: headers, identity, limits, timeouts, environment |
+| `session.go` | Kernel: token store and locking, HTTP transport, pacing, cookies, auth and request lifecycle |
+| `login.go` | Onboarding: device-code sign-in |
+| `chat.go`, `graph.go` | Protocol adapters for Teams chat endpoints and Microsoft Graph |
+| `client.go`, `models.go` | Public SDK surface and data models |
+| `telemetry.go` | Optional OpenTelemetry observability layer |
+| `cmd/teams/` | CLI layer over the SDK |
+
+Each layer depends inward on the session; adding a transport, observability exporter or protocol adapter does not change the CLI commands.
 
 ## Development
 

@@ -2,6 +2,7 @@ package teams
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -21,6 +22,10 @@ type Config struct {
 	Credentials      string
 	Identity         ClientIdentity
 	HTTPClient       *http.Client
+	Diagnostics      io.Writer
+	DebugHTTP        bool
+	RequestDelay     time.Duration
+	RequestJitter    time.Duration
 	Now              func() time.Time
 	Sleep            func(time.Duration)
 	MaxResponseBytes int64
@@ -51,14 +56,37 @@ func defaultDataDir() string {
 
 func DefaultConfig() Config {
 	return Config{
-		DataDir:     defaultDataDir(),
-		ClientID:    envOr("TEAMS_CLIENT_ID", DefaultClientID),
-		Tenant:      envOr("TEAMS_TENANT", DefaultTenant),
-		GraphBase:   defaultGraphBase,
-		TimeZone:    envOr("TEAMS_TIMEZONE", localTimeZone()),
-		Credentials: os.Getenv("TEAMS_CREDENTIALS"),
-		Identity:    DefaultIdentity(),
+		DataDir:       defaultDataDir(),
+		ClientID:      envOr("TEAMS_CLIENT_ID", DefaultClientID),
+		Tenant:        envOr("TEAMS_TENANT", DefaultTenant),
+		GraphBase:     defaultGraphBase,
+		TimeZone:      envOr("TEAMS_TIMEZONE", localTimeZone()),
+		Credentials:   os.Getenv("TEAMS_CREDENTIALS"),
+		Identity:      DefaultIdentity(),
+		DebugHTTP:     envBool("TEAMS_DEBUG_HTTP"),
+		RequestDelay:  envDuration("TEAMS_REQUEST_DELAY"),
+		RequestJitter: envDuration("TEAMS_REQUEST_JITTER"),
 	}
+}
+
+func envBool(key string) bool {
+	switch strings.ToLower(os.Getenv(key)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+func envDuration(key string) time.Duration {
+	value := os.Getenv(key)
+	if value == "" {
+		return 0
+	}
+	parsed, err := time.ParseDuration(value)
+	if err != nil || parsed < 0 {
+		return 0
+	}
+	return parsed
 }
 
 func localTimeZone() string {
@@ -97,6 +125,9 @@ func (c Config) withDefaults() Config {
 	setDefault(&c.GraphBase, d.GraphBase)
 	setDefault(&c.TimeZone, d.TimeZone)
 	setDefault(&c.Credentials, d.Credentials)
+	if c.Diagnostics == nil {
+		c.Diagnostics = os.Stderr
+	}
 	c.Identity = c.Identity.withDefaults()
 	if c.Now == nil {
 		c.Now = time.Now

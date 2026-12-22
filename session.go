@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	mathrand "math/rand/v2"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -79,20 +82,23 @@ type TokenDocument struct {
 type Session struct {
 	cfg        Config
 	httpClient *http.Client
+	telemetry  *sessionTelemetry
 }
 
 func NewSession(cfg Config) *Session {
 	cfg = cfg.withDefaults()
 	client := cfg.HTTPClient
 	if client == nil {
+		jar, _ := cookiejar.New(nil)
 		client = &http.Client{
 			Timeout: defaultHTTPTimeout,
+			Jar:     jar,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			},
 		}
 	}
-	return &Session{cfg: cfg, httpClient: client}
+	return &Session{cfg: cfg, httpClient: client, telemetry: currentSessionTelemetry()}
 }
 
 func (s *Session) ensureDataDir() error {
@@ -226,7 +232,43 @@ func (s *Session) client() *http.Client {
 	return s.httpClient
 }
 
-func (s *Session) request(ctx context.Context, method, target string, headers map[string]string, body []byte) (int, http.Header, []byte, error) {
+func (s *Session) pace(ctx context.Context) error {
+	delay := s.cfg.RequestDelay
+	if s.cfg.RequestJitter > 0 {
+		delay += time.Duration(mathrand.Int64N(int64(s.cfg.RequestJitter) + 1))
+	}
+	if delay <= 0 {
+		return nil
+	}
+	return sleepContext(ctx, delay)
+}
+
+func (s *Session) logRequest(req *http.Request) {
+	if !s.cfg.DebugHTTP {
+		return
+	}
+	headers := req.Header.Clone()
+	for _, name := range []string{headerAuthorization, headerAuthentication, headerCookie, headerSetCookie, headerProxyAuth} {
+		if headers.Get(name) != "" {
+			headers.Set(name, "<redacted>")
+		}
+	}
+	keys := make([]string, 0, len(headers))
+	for key := range headers {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, key := range keys {
+		parts = append(parts, key+"="+headers.Get(key))
+	}
+	fmt.Fprintf(s.cfg.Diagnostics, "teams http %s %s %s\n", req.Method, req.URL.Redacted(), strings.Join(parts, " "))
+}
+
+func (s *Session) request(ctx context.Context, method, target string, headers map[string]string, body []byte) (status int, responseHeader http.Header, data []byte, err error) {
+	if err := s.pace(ctx); err != nil {
+		return 0, nil, nil, err
+	}
 	var reader io.Reader
 	if body != nil {
 		reader = bytes.NewReader(body)
@@ -238,15 +280,26 @@ func (s *Session) request(ctx context.Context, method, target string, headers ma
 	for key, value := range s.cfg.Identity.baseHeaders() {
 		req.Header.Set(key, value)
 	}
+	if req.Header.Get(headerCorrelationID) == "" {
+		if correlation := newUUID(); correlation != "" {
+			req.Header.Set(headerCorrelationID, correlation)
+		}
+	}
 	for key, value := range headers {
 		req.Header.Set(key, value)
 	}
+	s.logRequest(req)
+	started := time.Now()
+	requestCtx, span := s.telemetry.startRequest(ctx, method, target)
+	defer func() {
+		s.telemetry.finishRequest(requestCtx, span, method, target, status, err, time.Since(started))
+	}()
 	response, err := s.client().Do(req)
 	if err != nil {
 		return 0, nil, nil, &APIError{Status: 0, Body: err.Error()}
 	}
 	defer response.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(response.Body, s.cfg.MaxResponseBytes))
+	data, err = io.ReadAll(io.LimitReader(response.Body, s.cfg.MaxResponseBytes))
 	return response.StatusCode, response.Header, data, err
 }
 

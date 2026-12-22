@@ -7,9 +7,12 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	teams "github.com/eduvhc/teams-stuff"
 )
+
+const telemetryShutdownTimeout = 5 * time.Second
 
 var (
 	stdout  = os.Stdout
@@ -63,5 +66,12 @@ func run(ctx context.Context, args []string) int {
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	os.Exit(run(ctx, os.Args[1:]))
+	telemetry, _ := teams.InitTelemetry(ctx, teams.TelemetryOptions{ServiceVersion: version})
+	code := run(ctx, os.Args[1:])
+	if telemetry != nil {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), telemetryShutdownTimeout)
+		_ = telemetry.Shutdown(shutdownCtx)
+		cancel()
+	}
+	os.Exit(code)
 }

@@ -1,6 +1,10 @@
 package teams
 
-import "os"
+import (
+	"crypto/rand"
+	"fmt"
+	"os"
+)
 
 const (
 	DefaultUserAgent      = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.4402.72 Teams/26213.1006.5011.1671/49"
@@ -16,7 +20,12 @@ const (
 	headerAuthentication = "Authentication"
 	headerPrefer         = "Prefer"
 	headerClientVersion  = "x-ms-client-version"
+	headerSessionID      = "x-ms-session-id"
+	headerCorrelationID  = "x-ms-correlation-id"
 	headerRetryAfter     = "Retry-After"
+	headerCookie         = "Cookie"
+	headerSetCookie      = "Set-Cookie"
+	headerProxyAuth      = "Proxy-Authorization"
 
 	contentTypeJSON = "application/json"
 	contentTypeForm = "application/x-www-form-urlencoded"
@@ -26,6 +35,7 @@ type ClientIdentity struct {
 	UserAgent      string
 	AcceptLanguage string
 	ClientVersion  string
+	SessionID      string
 }
 
 func DefaultIdentity() ClientIdentity {
@@ -33,6 +43,7 @@ func DefaultIdentity() ClientIdentity {
 		UserAgent:      DefaultUserAgent,
 		AcceptLanguage: DefaultAcceptLanguage,
 		ClientVersion:  DefaultClientVersion,
+		SessionID:      os.Getenv("TEAMS_SESSION_ID"),
 	}
 	if value := os.Getenv("TEAMS_USER_AGENT"); value != "" {
 		identity.UserAgent = value
@@ -51,6 +62,12 @@ func (i ClientIdentity) withDefaults() ClientIdentity {
 	setDefault(&i.UserAgent, defaults.UserAgent)
 	setDefault(&i.AcceptLanguage, defaults.AcceptLanguage)
 	setDefault(&i.ClientVersion, defaults.ClientVersion)
+	if i.SessionID == "" {
+		i.SessionID = defaults.SessionID
+	}
+	if i.SessionID == "" {
+		i.SessionID = newUUID()
+	}
 	return i
 }
 
@@ -59,6 +76,7 @@ func (i ClientIdentity) baseHeaders() map[string]string {
 		headerUserAgent:      i.UserAgent,
 		headerAccept:         DefaultAccept,
 		headerAcceptLanguage: i.AcceptLanguage,
+		headerSessionID:      i.SessionID,
 	}
 }
 
@@ -92,4 +110,14 @@ func (i ClientIdentity) chatHeaders(skypeToken string) map[string]string {
 	headers[headerAuthentication] = "skypetoken=" + skypeToken
 	headers[headerClientVersion] = i.ClientVersion
 	return headers
+}
+
+func newUUID() string {
+	var data [16]byte
+	if _, err := rand.Read(data[:]); err != nil {
+		return ""
+	}
+	data[6] = (data[6] & 0x0f) | 0x40
+	data[8] = (data[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", data[0:4], data[4:6], data[6:8], data[8:10], data[10:16])
 }

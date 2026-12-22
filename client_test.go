@@ -24,6 +24,7 @@ type testMicrosoft struct {
 	authzCalls atomic.Int32
 	methods    sync.Mutex
 	seen       []string
+	headers    []http.Header
 	handler    http.Handler
 }
 
@@ -37,11 +38,12 @@ func newTestMicrosoft(t *testing.T) *testMicrosoft {
 	t.Helper()
 	m := &testMicrosoft{}
 	m.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		m.methods.Lock()
+		m.seen = append(m.seen, r.Method+" "+r.URL.Path)
+		m.headers = append(m.headers, r.Header.Clone())
+		handler := m.handler
+		m.methods.Unlock()
 		if r.URL.Path != "/token" && r.URL.Path != "/authz" {
-			m.methods.Lock()
-			handler := m.handler
-			m.seen = append(m.seen, r.Method+" "+r.URL.Path)
-			m.methods.Unlock()
 			if handler != nil {
 				handler.ServeHTTP(w, r)
 				return
@@ -49,9 +51,6 @@ func newTestMicrosoft(t *testing.T) *testMicrosoft {
 			http.NotFound(w, r)
 			return
 		}
-		m.methods.Lock()
-		m.seen = append(m.seen, r.Method+" "+r.URL.Path)
-		m.methods.Unlock()
 		switch {
 		case r.URL.Path == "/token":
 			m.tokenCalls.Add(1)
@@ -711,6 +710,109 @@ func TestLoginDeviceCodePollsAndSavesToken(t *testing.T) {
 	info, err := os.Stat(filepath.Join(cfg.DataDir, "token.json"))
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("token file permissions: %v %v", info, err)
+	}
+}
+
+func TestEveryRequestCarriesClientIdentity(t *testing.T) {
+	m := newTestMicrosoft(t)
+	m.setHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "/conversations") && strings.HasSuffix(r.URL.Path, "/messages"):
+			writeTestJSON(w, map[string]any{"messages": []map[string]any{}})
+		case strings.Contains(r.URL.Path, "/conversations"):
+			writeTestJSON(w, map[string]any{"conversations": []map[string]any{}})
+		case r.URL.Path == "/graph/me/joinedTeams":
+			writeTestJSON(w, map[string]any{"value": []map[string]any{}})
+		case r.URL.Path == "/graph/me/calendarView":
+			writeTestJSON(w, map[string]any{"value": []map[string]any{}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	cfg := testConfig(m)
+	cfg.DataDir = t.TempDir()
+	cfg.Identity = ClientIdentity{UserAgent: "TestWindowsTeams/1", AcceptLanguage: "pt-PT,pt;q=0.9", ClientVersion: "999/1", SessionID: "session-fixed"}
+	seedToken(t, cfg, TokenDocument{RefreshToken: "refresh-0", ClientID: DefaultClientID})
+	client := NewClient(cfg)
+	if _, err := client.Chats(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Messages(context.Background(), "19:a@unq.gbl.spaces", MessageOptions{Limit: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Channels(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Calendar(context.Background(), CalendarOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	m.methods.Lock()
+	defer m.methods.Unlock()
+	correlations := map[string]struct{}{}
+	for _, seen := range m.seen {
+		if !strings.HasPrefix(seen, "GET ") && !strings.HasPrefix(seen, "POST ") {
+			t.Fatalf("unexpected captured method: %s", seen)
+		}
+	}
+	if len(m.headers) == 0 {
+		t.Fatal("no headers captured")
+	}
+	for index, headers := range m.headers {
+		if headers.Get("User-Agent") != "TestWindowsTeams/1" || headers.Get("Accept-Language") != "pt-PT,pt;q=0.9" || headers.Get("Accept") != DefaultAccept {
+			t.Fatalf("request %d identity mismatch: %v", index, headers)
+		}
+		if headers.Get("x-ms-session-id") != "session-fixed" {
+			t.Fatalf("request %d session id mismatch: %q", index, headers.Get("x-ms-session-id"))
+		}
+		if headers.Get("x-ms-correlation-id") == "" {
+			t.Fatalf("request %d missing correlation id", index)
+		}
+		correlations[headers.Get("x-ms-correlation-id")] = struct{}{}
+	}
+	if len(correlations) < 2 {
+		t.Fatal("correlation ids should vary per request")
+	}
+}
+
+func TestRequestDebugLoggingRedactsCredentials(t *testing.T) {
+	m := newTestMicrosoft(t)
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/conversations") {
+			writeTestJSON(w, map[string]any{"conversations": []map[string]any{}})
+			return
+		}
+		http.NotFound(w, r)
+	})
+	m.setHandler(handler)
+	cfg := testConfig(m)
+	cfg.DataDir = t.TempDir()
+	cfg.DebugHTTP = true
+	var log bytes.Buffer
+	cfg.Diagnostics = &log
+	seedToken(t, cfg, TokenDocument{RefreshToken: "refresh-0", ClientID: DefaultClientID})
+	if _, err := NewClient(cfg).Chats(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	output := log.String()
+	for _, expected := range []string{"teams http POST", "teams http GET", "Authorization=<redacted>", "Authentication=<redacted>"} {
+		if !strings.Contains(output, expected) {
+			t.Fatalf("log missing %q:\n%s", expected, output)
+		}
+	}
+	for _, forbidden := range []string{"spaces-token", "skype-token", "refresh-0"} {
+		if strings.Contains(output, forbidden) {
+			t.Fatalf("log leaked %q:\n%s", forbidden, output)
+		}
+	}
+}
+
+func TestDefaultConfigReadsTuningEnvironment(t *testing.T) {
+	t.Setenv("TEAMS_REQUEST_DELAY", "250ms")
+	t.Setenv("TEAMS_REQUEST_JITTER", "100ms")
+	t.Setenv("TEAMS_DEBUG_HTTP", "true")
+	cfg := DefaultConfig()
+	if cfg.RequestDelay != 250*time.Millisecond || cfg.RequestJitter != 100*time.Millisecond || !cfg.DebugHTTP {
+		t.Fatalf("tuning environment not read: delay=%v jitter=%v debug=%v", cfg.RequestDelay, cfg.RequestJitter, cfg.DebugHTTP)
 	}
 }
 
