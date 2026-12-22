@@ -23,7 +23,7 @@ description: Read Microsoft Teams chats, channels, messages, threads and calenda
    teams auth status --json
    ```
 
-   If the binary is not installed: `brew install eduvhc/tap/teams-stuff`, `go install github.com/eduvhc/teams-stuff/cmd/teams@latest`, or run it from the checkout with `go run ./cmd/teams ...`.
+   If the binary is not installed: `brew trust eduvhc/tap && brew install --cask eduvhc/tap/teams-stuff`, `go install github.com/eduvhc/teams-stuff/cmd/teams@latest`, or run it from the checkout with `go run ./cmd/teams ...`.
 
 2. If the JSON has `"signedIn": true` and `"authzOk": true`, proceed. Ignore token expiry timestamps; renewal is automatic.
 

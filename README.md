@@ -9,8 +9,11 @@ It signs in with Microsoft's device-code flow through the Teams desktop client I
 With Homebrew:
 
 ```bash
-brew install eduvhc/tap/teams-stuff
+brew trust eduvhc/tap
+brew install --cask eduvhc/tap/teams-stuff
 ```
+
+Homebrew asks for `brew trust` once before loading a cask from a new tap.
 
 Prebuilt binaries for macOS and Linux (amd64/arm64) are attached to each [GitHub release](https://github.com/eduvhc/teams-stuff/releases). Download the archive for your OS, extract it, and put `teams` on your `PATH`.
 
