@@ -12,8 +12,10 @@ import (
 	teams "github.com/eduvhc/teams-stuff"
 )
 
-func readConfig() teams.Config {
-	return teams.DefaultConfig()
+func newFlags(name string) (*flag.FlagSet, *bool) {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	return fs, fs.Bool("json", false, "print JSON")
 }
 
 func writeJSON(value any) {
@@ -30,16 +32,13 @@ func readError(err error) int {
 	return 1
 }
 
-func chatsCommand(args []string) int {
-	fs := flag.NewFlagSet("chats", flag.ContinueOnError)
-	fs.SetOutput(stderr)
+func chatsCommand(ctx context.Context, args []string) int {
+	fs, asJSON := newFlags("chats")
 	limit := fs.Int("n", 50, "number of chats")
-	asJSON := fs.Bool("json", false, "print JSON")
-	if err := fs.Parse(args); err != nil {
+	if fs.Parse(args) != nil {
 		return 2
 	}
-	client := teams.NewClient(readConfig())
-	chats, err := client.Chats(context.Background(), *limit)
+	chats, err := teams.NewClient(teams.DefaultConfig()).Chats(ctx, *limit)
 	if err != nil {
 		return readError(err)
 	}
@@ -62,8 +61,7 @@ func chatsCommand(args []string) int {
 		line := name
 		if chat.LastMessage != nil {
 			preview := oneLine(chat.LastMessage.Text, 80)
-			when := shortTime(chat.LastMessage.Time)
-			if when != "" {
+			if when := shortTime(chat.LastMessage.Time); when != "" {
 				line = when + "  " + line
 			}
 			if preview != "" {
@@ -76,23 +74,19 @@ func chatsCommand(args []string) int {
 	return 0
 }
 
-func channelsCommand(args []string) int {
-	fs := flag.NewFlagSet("channels", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	asJSON := fs.Bool("json", false, "print JSON")
-	if err := fs.Parse(reorderFlags(args, nil)); err != nil {
+func channelsCommand(ctx context.Context, args []string) int {
+	fs, asJSON := newFlags("channels")
+	if fs.Parse(reorderFlags(args, nil)) != nil {
 		return 2
 	}
 	filter := strings.ToLower(strings.Join(fs.Args(), " "))
-	client := teams.NewClient(readConfig())
-	channels, err := client.Channels(context.Background())
+	channels, err := teams.NewClient(teams.DefaultConfig()).Channels(ctx)
 	if err != nil {
 		return readError(err)
 	}
-	filtered := []teams.Channel{}
+	var filtered []teams.Channel
 	for _, channel := range channels {
-		haystack := strings.ToLower(channel.TeamName + " " + channel.DisplayName)
-		if filter == "" || strings.Contains(haystack, filter) {
+		if filter == "" || strings.Contains(strings.ToLower(channel.TeamName+" "+channel.DisplayName), filter) {
 			filtered = append(filtered, channel)
 		}
 	}
@@ -119,13 +113,11 @@ func channelsCommand(args []string) int {
 	return 0
 }
 
-func messagesCommand(args []string) int {
-	fs := flag.NewFlagSet("messages", flag.ContinueOnError)
-	fs.SetOutput(stderr)
+func messagesCommand(ctx context.Context, args []string) int {
+	fs, asJSON := newFlags("messages")
 	limit := fs.Int("n", 30, "number of messages")
 	threadRoot := fs.String("thread", "", "show replies under a root message id")
-	asJSON := fs.Bool("json", false, "print JSON")
-	if err := fs.Parse(reorderFlags(args, map[string]bool{"n": true, "thread": true})); err != nil {
+	if fs.Parse(reorderFlags(args, map[string]bool{"n": true, "thread": true})) != nil {
 		return 2
 	}
 	if fs.NArg() != 1 {
@@ -133,8 +125,7 @@ func messagesCommand(args []string) int {
 		return 2
 	}
 	conversation := resolveConversationArgument(fs.Arg(0))
-	client := teams.NewClient(readConfig())
-	messages, err := client.Messages(context.Background(), conversation, teams.MessageOptions{
+	messages, err := teams.NewClient(teams.DefaultConfig()).Messages(ctx, conversation, teams.MessageOptions{
 		Limit:      *limit,
 		ThreadRoot: *threadRoot,
 	})
@@ -157,9 +148,8 @@ func messagesCommand(args []string) int {
 		if sender == "" {
 			sender = "unknown"
 		}
-		when := shortTime(message.Time)
 		header := sender
-		if when != "" {
+		if when := shortTime(message.Time); when != "" {
 			header = when + "  " + header
 		}
 		if message.ID != "" {
@@ -175,22 +165,20 @@ func messagesCommand(args []string) int {
 	return 0
 }
 
-func calendarCommand(args []string) int {
-	fs := flag.NewFlagSet("calendar", flag.ContinueOnError)
-	fs.SetOutput(stderr)
+func calendarCommand(ctx context.Context, args []string) int {
+	fs, asJSON := newFlags("calendar")
 	fromFlag := fs.String("from", "today", "start: now, today, tomorrow, YYYY-MM-DD, or a time")
 	days := fs.Int("days", 7, "number of days")
 	limit := fs.Int("limit", 100, "maximum events")
 	zoneFlag := fs.String("timezone", "", "IANA time zone")
-	asJSON := fs.Bool("json", false, "print JSON")
-	if err := fs.Parse(args); err != nil {
+	if fs.Parse(args) != nil {
 		return 2
 	}
 	if *days <= 0 {
 		fmt.Fprintln(stderr, "Teams read failed: --days must be positive")
 		return 2
 	}
-	cfg := readConfig()
+	cfg := teams.DefaultConfig()
 	if *zoneFlag != "" {
 		cfg.TimeZone = *zoneFlag
 	}
@@ -209,12 +197,7 @@ func calendarCommand(args []string) int {
 	if *fromFlag == "now" {
 		until = now.Add(time.Duration(*days) * 24 * time.Hour)
 	}
-	client := teams.NewClient(cfg)
-	events, err := client.Calendar(context.Background(), teams.CalendarOptions{
-		From:  from,
-		Until: until,
-		Limit: *limit,
-	})
+	events, err := teams.NewClient(cfg).Calendar(ctx, teams.CalendarOptions{From: from, Until: until, Limit: *limit})
 	if err != nil {
 		return readError(err)
 	}
@@ -231,12 +214,11 @@ func calendarCommand(args []string) int {
 		if header == "" {
 			header = "(no subject)"
 		}
-		startText := shortGraphTime(event.Start.DateTime)
-		timeText := startText
+		timeText := shortGraphTime(event.Start.DateTime)
 		if event.IsAllDay {
 			timeText += " all day"
 		} else if end := event.End.DateTime; end != "" {
-			if len(startText) >= 10 && len(end) >= 10 && startText[:10] == end[:10] {
+			if len(timeText) >= 10 && len(end) >= 10 && timeText[:10] == end[:10] {
 				timeText += "-" + clockPart(end)
 			} else {
 				timeText += "-" + shortGraphTime(end)
@@ -258,23 +240,19 @@ func calendarCommand(args []string) int {
 	return 0
 }
 
-func authCommand(args []string) int {
-	if len(args) > 0 && args[0] != "status" {
-		fmt.Fprintln(stderr, "usage: teams auth status [--json]")
+func authCommand(ctx context.Context, args []string) int {
+	if len(args) > 0 {
+		if args[0] != "status" {
+			fmt.Fprintln(stderr, "usage: teams auth status [--json]")
+			return 2
+		}
+		args = args[1:]
+	}
+	fs, asJSON := newFlags("auth status")
+	if fs.Parse(args) != nil {
 		return 2
 	}
-	rest := args
-	if len(rest) > 0 {
-		rest = rest[1:]
-	}
-	fs := flag.NewFlagSet("auth", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	asJSON := fs.Bool("json", false, "print JSON")
-	if err := fs.Parse(rest); err != nil {
-		return 2
-	}
-	client := teams.NewClient(readConfig())
-	status := client.AuthStatus(context.Background())
+	status := teams.NewClient(teams.DefaultConfig()).AuthStatus(ctx)
 	if *asJSON {
 		writeJSON(status)
 	} else {
@@ -322,8 +300,7 @@ func resolveConversationArgument(arg string) string {
 		return arg
 	}
 	for _, segment := range strings.Split(parsed.Path, "/") {
-		decoded, err := url.PathUnescape(segment)
-		if err == nil && strings.HasPrefix(decoded, "19:") {
+		if decoded, err := url.PathUnescape(segment); err == nil && strings.HasPrefix(decoded, "19:") {
 			return decoded
 		}
 	}
@@ -377,23 +354,22 @@ func shortGraphTime(value string) string {
 }
 
 func reorderFlags(args []string, valueFlags map[string]bool) []string {
-	flags := []string{}
-	positionals := []string{}
+	var flags, positionals []string
 	for index := 0; index < len(args); index++ {
 		arg := args[index]
-		if strings.HasPrefix(arg, "-") && arg != "-" {
-			flags = append(flags, arg)
-			name := strings.TrimLeft(arg, "-")
-			if strings.Contains(name, "=") {
-				continue
-			}
-			if valueFlags[name] && index+1 < len(args) {
-				index++
-				flags = append(flags, args[index])
-			}
+		if !strings.HasPrefix(arg, "-") || arg == "-" {
+			positionals = append(positionals, arg)
 			continue
 		}
-		positionals = append(positionals, arg)
+		flags = append(flags, arg)
+		name := strings.TrimLeft(arg, "-")
+		if strings.Contains(name, "=") {
+			continue
+		}
+		if valueFlags[name] && index+1 < len(args) {
+			index++
+			flags = append(flags, args[index])
+		}
 	}
 	return append(flags, positionals...)
 }

@@ -29,7 +29,7 @@ After that, every command renews itself lazily:
 - Microsoft controls the refresh token's own lifetime and any Conditional Access sign-in frequency or revocation. While it remains valid, renewal is silent. If Microsoft rejects it, the command exits with a clear error and `teams auth status --json` reports `"needsLogin": true`; run `teams login` once more to approve a new code.
 - Calendar commands talk only to Graph (plus the token endpoint when its token expires); chat/channel commands reuse the cached `authz` session so they do not call the Teams service for discovery on every invocation.
 
-For AI agents, read commands never prompt. Use `--json` on `chats`, `channels`, `messages`, `calendar` and `auth status`; data goes to stdout, errors to stderr. `auth status --json` includes `signedIn`, `needsLogin` and `renewsAutomatically`, so an agent can tell whether to call `teams login` interactively or just continue. Set `TEAMS_DATA_DIR` to isolate an agent's sign-in store.
+For AI agents, read commands never prompt. Use `--json` on `chats`, `channels`, `messages`, `calendar` and `auth status`; data goes to stdout, errors to stderr. `auth status --json` includes `signedIn`, `needsLogin` and `renewsAutomatically`, so an agent can tell whether to call `teams login` interactively or just continue. Set `TEAMS_DATA_DIR` to isolate an agent's sign-in store. See [skills/teams-stuff/SKILL.md](skills/teams-stuff/SKILL.md) for the agent playbook.
 
 ## CLI
 
@@ -94,7 +94,7 @@ func main() {
 
 The package is read-only by construction: data calls are fixed GET operations and there is no generic request or write method. That matters because the first-party Teams token carries broader pre-authorized scopes than a dedicated read-only app.
 
-Only data the signed-in account can access is returned. The chat, `authz` and presence services are undocumented Teams client APIs and can change without notice; `teams auth status` and clear errors show when Microsoft changes paths. Conditional Access can still refuse device-code sign-in or a particular service.
+Only data the signed-in account can access is returned. The chat and `authz` services are undocumented Teams client APIs and can change without notice; `teams auth status` and clear errors show when Microsoft changes paths. Conditional Access can still refuse device-code sign-in or a particular service.
 
 ## Development
 

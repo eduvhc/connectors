@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
+	"os/signal"
+	"syscall"
 
 	teams "github.com/eduvhc/teams-stuff"
 )
@@ -13,45 +16,48 @@ var (
 	stderr = os.Stderr
 )
 
-func loginCommand() int {
+func loginCommand(ctx context.Context) int {
 	client := teams.NewClient(teams.DefaultConfig())
-	if err := client.Session().Login(context.Background(), stdout); err != nil {
+	if err := client.Session().Login(ctx, stdout); err != nil {
 		fmt.Fprintln(stderr, "Teams sign-in failed:", err)
 		return 1
 	}
 	return 0
 }
 
-func usage() {
-	fmt.Fprintln(stderr, "usage: teams login|auth status|chats|channels|messages|calendar")
+func usage(w io.Writer) {
+	fmt.Fprintln(w, "usage: teams login|auth status|chats|channels|messages|calendar")
 }
 
-func run(args []string) int {
-	command := ""
-	if len(args) > 1 {
-		command = args[1]
+func run(ctx context.Context, args []string) int {
+	if len(args) == 0 {
+		usage(stderr)
+		return 2
 	}
-	switch command {
+	switch args[0] {
 	case "login":
-		return loginCommand()
+		return loginCommand(ctx)
 	case "auth":
-		return authCommand(args[2:])
+		return authCommand(ctx, args[1:])
 	case "chats":
-		return chatsCommand(args[2:])
+		return chatsCommand(ctx, args[1:])
 	case "channels":
-		return channelsCommand(args[2:])
+		return channelsCommand(ctx, args[1:])
 	case "messages":
-		return messagesCommand(args[2:])
+		return messagesCommand(ctx, args[1:])
 	case "calendar":
-		return calendarCommand(args[2:])
+		return calendarCommand(ctx, args[1:])
 	case "help", "-h", "--help":
-		usage()
+		usage(stdout)
 		return 0
+	default:
+		usage(stderr)
+		return 2
 	}
-	usage()
-	return 2
 }
 
 func main() {
-	os.Exit(run(os.Args))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	os.Exit(run(ctx, os.Args[1:]))
 }

@@ -1,0 +1,151 @@
+package teams
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+type graphPage[T any] struct {
+	Value    []T    `json:"value"`
+	NextLink string `json:"@odata.nextLink"`
+}
+
+func (c *Client) Teams(ctx context.Context) ([]Team, error) {
+	var teams []Team
+	target := c.session.cfg.GraphBase + "/me/joinedTeams?$select=id,displayName,description"
+	for target != "" {
+		body, err := c.session.graphGet(ctx, target)
+		if err != nil {
+			return nil, err
+		}
+		var page graphPage[Team]
+		if err := decodeResponse(body, &page, "teams"); err != nil {
+			return nil, err
+		}
+		teams = append(teams, page.Value...)
+		target = page.NextLink
+	}
+	slices.SortFunc(teams, func(a, b Team) int {
+		return strings.Compare(strings.ToLower(a.DisplayName), strings.ToLower(b.DisplayName))
+	})
+	return teams, nil
+}
+
+func (c *Client) Channels(ctx context.Context) ([]Channel, error) {
+	teams, err := c.Teams(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var channels []Channel
+	for _, team := range teams {
+		target := c.session.cfg.GraphBase + "/teams/" + url.PathEscape(team.ID) + "/channels?$select=id,displayName,description,membershipType,webUrl"
+		for target != "" {
+			body, err := c.session.graphGet(ctx, target)
+			if err != nil {
+				return nil, err
+			}
+			var page graphPage[Channel]
+			if err := decodeResponse(body, &page, "channels"); err != nil {
+				return nil, err
+			}
+			for _, channel := range page.Value {
+				channel.TeamID = team.ID
+				channel.TeamName = team.DisplayName
+				channels = append(channels, channel)
+			}
+			target = page.NextLink
+		}
+	}
+	slices.SortFunc(channels, func(a, b Channel) int {
+		return strings.Compare(
+			strings.ToLower(a.TeamName+"\x00"+a.DisplayName),
+			strings.ToLower(b.TeamName+"\x00"+b.DisplayName),
+		)
+	})
+	return channels, nil
+}
+
+type graphEvent struct {
+	ID        string    `json:"id"`
+	Subject   string    `json:"subject"`
+	Start     TimePoint `json:"start"`
+	End       TimePoint `json:"end"`
+	Organizer struct {
+		EmailAddress Organizer `json:"emailAddress"`
+	} `json:"organizer"`
+	Location struct {
+		DisplayName string `json:"displayName"`
+	} `json:"location"`
+	OnlineMeeting *struct {
+		JoinURL string `json:"joinUrl"`
+	} `json:"onlineMeeting"`
+	IsAllDay       bool   `json:"isAllDay"`
+	ShowAs         string `json:"showAs"`
+	ResponseStatus struct {
+		Response string `json:"response"`
+	} `json:"responseStatus"`
+	WebLink     string `json:"webLink"`
+	BodyPreview string `json:"bodyPreview"`
+}
+
+func (c *Client) Calendar(ctx context.Context, options CalendarOptions) ([]CalendarEvent, error) {
+	from := options.From
+	if from.IsZero() {
+		from = c.session.cfg.Now()
+	}
+	until := options.Until
+	if until.IsZero() {
+		until = from.AddDate(0, 0, 7)
+	}
+	if !until.After(from) {
+		return nil, fmt.Errorf("calendar end must be after start")
+	}
+	limit := clampLimit(options.Limit, 100)
+	query := url.Values{}
+	query.Set("startDateTime", from.UTC().Format("2006-01-02T15:04:05Z"))
+	query.Set("endDateTime", until.UTC().Format("2006-01-02T15:04:05Z"))
+	query.Set("$select", "id,subject,start,end,organizer,location,onlineMeeting,isAllDay,showAs,responseStatus,webLink,bodyPreview")
+	query.Set("$orderby", "start/dateTime")
+	query.Set("$top", strconv.Itoa(min(limit, 100)))
+	target := c.session.cfg.GraphBase + "/me/calendarView?" + query.Encode()
+	var events []CalendarEvent
+	for target != "" && len(events) < limit {
+		body, err := c.session.graphGet(ctx, target)
+		if err != nil {
+			return nil, err
+		}
+		var page graphPage[graphEvent]
+		if err := decodeResponse(body, &page, "calendar"); err != nil {
+			return nil, err
+		}
+		for _, event := range page.Value {
+			converted := CalendarEvent{
+				ID:          event.ID,
+				Subject:     event.Subject,
+				Start:       event.Start,
+				End:         event.End,
+				Organizer:   event.Organizer.EmailAddress,
+				Location:    event.Location.DisplayName,
+				IsAllDay:    event.IsAllDay,
+				ShowAs:      event.ShowAs,
+				Response:    event.ResponseStatus.Response,
+				WebLink:     event.WebLink,
+				BodyPreview: htmlToText(event.BodyPreview),
+			}
+			if event.OnlineMeeting != nil && event.OnlineMeeting.JoinURL != "" {
+				converted.Online = true
+				converted.JoinURL = event.OnlineMeeting.JoinURL
+			}
+			events = append(events, converted)
+			if len(events) >= limit {
+				break
+			}
+		}
+		target = page.NextLink
+	}
+	return events, nil
+}

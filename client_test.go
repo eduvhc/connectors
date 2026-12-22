@@ -123,15 +123,12 @@ func testConfig(m *testMicrosoft) Config {
 	}
 }
 
-func TestTokenMintCacheRotationAndPresenceFields(t *testing.T) {
+func TestTokenMintCacheRotation(t *testing.T) {
 	m := newTestMicrosoft(t)
 	cfg := testConfig(m)
 	cfg.DataDir = t.TempDir()
 	seedToken(t, cfg, TokenDocument{
 		RefreshToken: "refresh-0",
-		AccessToken:  "existing-access",
-		ExpiresAt:    2000,
-		Scope:        "existing-scope",
 		User:         "me@example.com",
 		Obtained:     "2026-12-15T22:09:00Z",
 		ClientID:     DefaultClientID,
@@ -159,8 +156,8 @@ func TestTokenMintCacheRotationAndPresenceFields(t *testing.T) {
 	if doc.RefreshToken != "refresh-2" {
 		t.Fatalf("refresh token not rotated: %q", doc.RefreshToken)
 	}
-	if doc.AccessToken != "existing-access" || doc.Scope != "existing-scope" || doc.User != "me@example.com" {
-		t.Fatalf("existing fields lost: %+v", doc)
+	if doc.RefreshToken != "refresh-2" || doc.User != "me@example.com" || doc.Obtained != "2026-12-15T22:09:00Z" {
+		t.Fatalf("token metadata lost: %+v", doc)
 	}
 	if doc.AudienceTokens[AudienceSpaces].AccessToken != "spaces-token" || doc.AudienceTokens[AudienceGraph].AccessToken != "graph-token" {
 		t.Fatalf("audience cache missing: %+v", doc.AudienceTokens)
