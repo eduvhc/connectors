@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -12,21 +13,43 @@ func (a *App) messagesCommand(ctx context.Context, args []string) int {
 	fs, asJSON := a.newFlags("messages")
 	limit := fs.Int(countFlag, teams.DefaultMessageLimit, "number of messages")
 	threadRoot := fs.String(threadFlag, "", "show replies under a root message id")
-	if fs.Parse(reorderFlags(args, map[string]bool{countFlag: true, threadFlag: true})) != nil {
+	fromQuery := fs.String(fromFlag, "", "filter by sender name, email or MRI")
+	scanLimit := fs.Int(scanLimitFlag, teams.DefaultMessageScanLimit, "maximum messages to scan when filtering")
+	valueFlags := map[string]bool{countFlag: true, threadFlag: true, fromFlag: true, scanLimitFlag: true}
+	if fs.Parse(reorderFlags(args, valueFlags)) != nil {
 		return 2
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(a.err, "usage: tms messages <conversation> [-n N] [--thread ROOT] [--json]")
+		fmt.Fprintln(a.err, "usage: tms messages <conversation> [-n N] [--thread ROOT] [--from PERSON] [--scan-limit N] [--json]")
 		return 2
 	}
 	conversation := resolveConversationArgument(fs.Arg(0))
-	messages, err := a.client(teams.DefaultConfig()).Messages(ctx, conversation, teams.MessageOptions{
+	client := a.client(teams.DefaultConfig())
+	query := teams.MessageQuery{
 		Limit:      *limit,
 		ThreadRoot: *threadRoot,
-	})
+		ScanLimit:  *scanLimit,
+	}
+	if queryText := strings.TrimSpace(*fromQuery); queryText != "" {
+		person, err := client.ResolvePerson(ctx, queryText)
+		if err != nil {
+			var ambiguous *teams.AmbiguousPersonError
+			if errors.As(err, &ambiguous) {
+				a.printPeopleCandidates(ambiguous.Query, ambiguous.Candidates)
+				return 1
+			}
+			return a.readError(err)
+		}
+		query.FromMRI = person.MRI
+	}
+	result, err := client.QueryMessages(ctx, conversation, query)
 	if err != nil {
 		return a.readError(err)
 	}
+	if result.Truncated {
+		fmt.Fprintf(a.err, "tms: warning: stopped after scanning %d messages; older history exists\n", result.Scanned)
+	}
+	messages := result.Messages
 	if *asJSON {
 		a.writeJSON(messages)
 		return 0

@@ -14,11 +14,24 @@ import (
 
 const telemetryShutdownTimeout = 5 * time.Second
 
+type Backend interface {
+	Login(ctx context.Context, output io.Writer) error
+	AuthStatus(ctx context.Context) teams.AuthStatus
+	Chats(ctx context.Context, limit int) ([]teams.Conversation, error)
+	Channels(ctx context.Context) ([]teams.Channel, error)
+	Messages(ctx context.Context, conversationID string, options teams.MessageOptions) ([]teams.Message, error)
+	QueryMessages(ctx context.Context, conversationID string, query teams.MessageQuery) (teams.MessageResult, error)
+	Calendar(ctx context.Context, options teams.CalendarOptions) ([]teams.CalendarEvent, error)
+	Presence(ctx context.Context) (*teams.PresenceStatus, error)
+	SearchPeople(ctx context.Context, query string) ([]teams.Person, error)
+	ResolvePerson(ctx context.Context, query string) (teams.Person, error)
+}
+
 type App struct {
 	out     io.Writer
 	err     io.Writer
 	version string
-	client  func(teams.Config) *teams.Client
+	client  func(teams.Config) Backend
 }
 
 func NewApp(version string, out, err io.Writer) *App {
@@ -32,7 +45,7 @@ func NewApp(version string, out, err io.Writer) *App {
 		out:     out,
 		err:     err,
 		version: version,
-		client: func(cfg teams.Config) *teams.Client {
+		client: func(cfg teams.Config) Backend {
 			return teams.NewClient(cfg)
 		},
 	}
@@ -52,12 +65,12 @@ func Main(version string, args []string, out, err io.Writer) int {
 }
 
 func (a *App) usage(w io.Writer) {
-	fmt.Fprintln(w, "usage: tms login|auth status|chats|channels|messages|calendar|presence status|version")
+	fmt.Fprintln(w, "usage: tms login|auth status|chats|channels|messages|calendar|presence status|people find|version")
 }
 
 func (a *App) loginCommand(ctx context.Context) int {
 	client := a.client(teams.DefaultConfig())
-	if err := client.Session().Login(ctx, a.out); err != nil {
+	if err := client.Login(ctx, a.out); err != nil {
 		fmt.Fprintln(a.err, "tms sign-in failed:", err)
 		return 1
 	}
@@ -84,6 +97,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		return a.calendarCommand(ctx, args[1:])
 	case "presence":
 		return a.presenceCommand(ctx, args[1:])
+	case "people":
+		return a.peopleCommand(ctx, args[1:])
 	case "version", "--version":
 		fmt.Fprintln(a.out, a.version)
 		return 0

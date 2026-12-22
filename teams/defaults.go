@@ -11,13 +11,15 @@ const (
 	AudienceGraph      = "https://graph.microsoft.com"
 	AudiencePresence   = "https://presence.teams.microsoft.com"
 
-	DefaultChatLimit     = 50
-	DefaultMessageLimit  = 50
-	DefaultCalendarDays  = 7
-	DefaultCalendarLimit = 100
-	maxListLimit         = 1000
-	maxPageSize          = 200
-	calendarPageSize     = 100
+	DefaultChatLimit        = 50
+	DefaultMessageLimit     = 50
+	DefaultMessageScanLimit = 1000
+	maxMessageScanLimit     = 10000
+	DefaultCalendarDays     = 7
+	DefaultCalendarLimit    = 100
+	maxListLimit            = 1000
+	maxPageSize             = 200
+	calendarPageSize        = 100
 
 	defaultGraphBase    = "https://graph.microsoft.com/v1.0"
 	defaultAuthzURL     = "https://authsvc.teams.microsoft.com/v1.0/authz"
@@ -42,6 +44,7 @@ const (
 	queryStartDateTime        = "startDateTime"
 	queryEndDateTime          = "endDateTime"
 	graphTeamsSelect          = "id,displayName,description"
+	graphPeopleSelect         = "id,displayName,mail,userPrincipalName,jobTitle,department"
 	graphChannelsSelect       = "id,displayName,description,membershipType,webUrl"
 	graphCalendarSelect       = "id,subject,start,end,organizer,location,onlineMeeting,isAllDay,showAs,responseStatus,webLink,bodyPreview"
 	graphCalendarOrder        = "start/dateTime"

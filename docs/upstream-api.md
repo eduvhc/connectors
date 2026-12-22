@@ -142,6 +142,22 @@ The SDK exposes:
 
 Fields mapped from Graph: `id`, `subject`, `start` and `end` (`dateTime`, `timeZone`), `organizer` (`name`, `address`), `location`, `online`, `joinUrl`, `isAllDay`, `showAs`, `response`, `webLink` and `bodyPreview`.
 
+### Person
+
+People lookup maps Graph users to `Person` records:
+
+```json
+{
+  "mri": "8:orgid:{graph-id}",
+  "name": "Display Name",
+  "email": "user@example.com",
+  "jobTitle": "Engineer",
+  "department": "Platform"
+}
+```
+
+A query is accepted as an MRI, email/UPN or name prefix. Duplicate display names return multiple candidates and never pick one automatically; exact email or MRI disambiguates. `tms people find <query>` exposes the candidates.
+
 ### Presence status
 
 `GET /presence` returns `availability`, `activity`, `deviceType`, `calendarData.isOutOfOffice` and `forcedAvailability` (`availability`, `activity`, `expiry`, `publishTime`). The SDK maps these to `PresenceStatus` and derives `outOfOffice` from calendar data, forced status and out-of-office markers.
@@ -153,6 +169,7 @@ Fields mapped from Graph: `id`, `subject`, `start` and `end` (`dateTime`, `timeZ
 - **Retries:** GET requests retry transient network failures, HTTP 429 and HTTP 5xx up to three attempts. Honour `Retry-After` (seconds or HTTP date) and cap waits at 30 seconds.
 - **Pacing:** optional client-side delay and jitter can be configured with `TMS_REQUEST_DELAY` and `TMS_REQUEST_JITTER`.
 - **Response cap:** responses are capped at 16 MiB.
+- **Sender filtering:** `QueryMessages` scans pages until `Limit` messages match the canonical sender MRI, history ends, or `ScanLimit` (default 1,000, max 10,000) is reached. The result reports `Scanned` and `Truncated`. Sender values that arrive as contact URLs are normalised to their `8:...` MRI.
 
 ## Presence model
 

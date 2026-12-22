@@ -24,6 +24,8 @@ tms chats --json -n 20
 tms channels --json [filter]
 tms messages --json <conversation-or-team-link> -n 30
 tms messages --json <channel-id> -n 30 --thread <root-message-id>
+tms messages --json <conversation> --from "Name or email" -n 30
+tms people find "Name" --json
 tms calendar --json --from today --days 7
 tms presence status --json
 ```

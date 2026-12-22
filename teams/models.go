@@ -40,6 +40,19 @@ type MessageOptions struct {
 	ThreadRoot string
 }
 
+type MessageQuery struct {
+	Limit      int
+	ThreadRoot string
+	FromMRI    string
+	ScanLimit  int
+}
+
+type MessageResult struct {
+	Messages  []Message
+	Scanned   int
+	Truncated bool
+}
+
 type Team struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`

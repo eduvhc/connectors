@@ -3,6 +3,7 @@ package teams
 import (
 	"context"
 	"errors"
+	"io"
 )
 
 type Client struct {
@@ -15,6 +16,10 @@ func NewClient(cfg Config) *Client {
 
 func (c *Client) Session() *Session {
 	return c.session
+}
+
+func (c *Client) Login(ctx context.Context, output io.Writer) error {
+	return c.session.Login(ctx, output)
 }
 
 type AudienceStatus struct {

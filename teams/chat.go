@@ -199,41 +199,69 @@ func (c *Client) Conversations(ctx context.Context, limit int) ([]Conversation, 
 }
 
 func (c *Client) Messages(ctx context.Context, conversationID string, options MessageOptions) ([]Message, error) {
-	limit := clampLimit(options.Limit, DefaultMessageLimit)
+	result, err := c.QueryMessages(ctx, conversationID, MessageQuery{
+		Limit:      options.Limit,
+		ThreadRoot: options.ThreadRoot,
+	})
+	return result.Messages, err
+}
+
+func (c *Client) QueryMessages(ctx context.Context, conversationID string, query MessageQuery) (MessageResult, error) {
+	limit := clampLimit(query.Limit, DefaultMessageLimit)
+	scanLimit := query.ScanLimit
+	if scanLimit <= 0 {
+		scanLimit = DefaultMessageScanLimit
+	}
+	if scanLimit > maxMessageScanLimit {
+		scanLimit = maxMessageScanLimit
+	}
 	skype, err := c.session.skypeSession(ctx)
 	if err != nil {
-		return nil, err
+		return MessageResult{}, err
 	}
 	headers := c.session.cfg.Identity.chatHeaders(skype.SkypeToken)
 	targetID := conversationID
-	if options.ThreadRoot != "" {
-		targetID += threadMessageSeparator + options.ThreadRoot
+	if query.ThreadRoot != "" {
+		targetID += threadMessageSeparator + query.ThreadRoot
 	}
-	query := url.Values{}
-	query.Set(queryView, chatView)
-	query.Set(queryPageSize, strconv.Itoa(min(limit, maxPageSize)))
-	query.Set(queryStartTime, "1")
-	target := skype.ChatBase + "/v1/users/ME/conversations/" + url.PathEscape(targetID) + "/messages?" + query.Encode()
-	var messages []Message
-	for len(messages) < limit && target != "" {
+	pageSize := limit
+	if query.FromMRI != "" || pageSize > maxPageSize {
+		pageSize = maxPageSize
+	}
+	params := url.Values{}
+	params.Set(queryView, chatView)
+	params.Set(queryPageSize, strconv.Itoa(pageSize))
+	params.Set(queryStartTime, "1")
+	target := skype.ChatBase + "/v1/users/ME/conversations/" + url.PathEscape(targetID) + "/messages?" + params.Encode()
+	result := MessageResult{}
+	for target != "" && len(result.Messages) < limit {
 		body, err := c.session.getWithRetry(ctx, target, headers)
 		if err != nil {
-			return nil, err
+			return MessageResult{}, err
 		}
 		var page rawMessagesResponse
 		if err := decodeResponse(body, &page, "messages"); err != nil {
-			return nil, err
+			return MessageResult{}, err
 		}
+		result.Scanned += len(page.Messages)
 		for _, item := range page.Messages {
-			messages = append(messages, convertMessage(item))
+			message := convertMessage(item)
+			if query.FromMRI != "" && !strings.EqualFold(message.Sender, query.FromMRI) {
+				continue
+			}
+			result.Messages = append(result.Messages, message)
 		}
 		target = resolveNextLink(page.Metadata.BackwardLink, skype.ChatBase)
+		if query.FromMRI != "" && len(result.Messages) < limit && result.Scanned >= scanLimit {
+			result.Truncated = target != ""
+			break
+		}
 	}
-	slices.Reverse(messages)
-	if len(messages) > limit {
-		messages = messages[len(messages)-limit:]
+	slices.Reverse(result.Messages)
+	if len(result.Messages) > limit {
+		result.Messages = result.Messages[len(result.Messages)-limit:]
 	}
-	return messages, nil
+	return result, nil
 }
 
 func convertMessage(item rawMessage) Message {
@@ -275,17 +303,25 @@ func rawScalar(raw json.RawMessage) string {
 	return ""
 }
 
+func normalizeMRI(value string) string {
+	value = strings.TrimSpace(value)
+	if index := strings.LastIndex(value, "/"); index >= 0 {
+		value = value[index+1:]
+	}
+	return value
+}
+
 func parseSender(raw json.RawMessage) (string, string) {
 	if len(raw) == 0 {
 		return "", ""
 	}
 	var asString string
 	if json.Unmarshal(raw, &asString) == nil {
-		return asString, ""
+		return normalizeMRI(asString), ""
 	}
 	var object map[string]any
 	if json.Unmarshal(raw, &object) == nil {
-		return firstString(object, "mri", "id", "userPrincipalName"), firstString(object, "displayName", "friendlyName", "name")
+		return normalizeMRI(firstString(object, "mri", "id", "userPrincipalName")), firstString(object, "displayName", "friendlyName", "name")
 	}
 	return "", ""
 }

@@ -14,6 +14,7 @@ const (
 	daysFlag      = "days"
 	limitFlag     = "limit"
 	timezoneFlag  = "timezone"
+	scanLimitFlag = "scan-limit"
 	statusCommand = "status"
 	readFailedFmt = "tms read failed: %v"
 )

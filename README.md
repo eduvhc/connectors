@@ -43,7 +43,8 @@ tms login
 tms auth status [--json]
 tms chats [--json] [-n 50]
 tms channels [--json] [filter]
-tms messages [--json] <conversation> [-n 50] [--thread ROOT]
+tms messages [--json] <conversation> [-n 50] [--thread ROOT] [--from PERSON] [--scan-limit 1000]
+tms people find <query> [--json]
 tms calendar [--json] [--from today] [--days 7] [--timezone ZONE] [--limit 100]
 tms presence status [--json]
 tms --version
@@ -51,7 +52,8 @@ tms --version
 
 - `chats` — recent chats and channels; returns conversation IDs for `messages`.
 - `channels` — teams and channels you can access; the optional argument filters by name.
-- `messages` — latest messages, oldest to newest, or replies under a channel post with `--thread`; accepts a Teams link as the conversation.
+- `messages` — latest messages, oldest to newest, or replies under a channel post with `--thread`; accepts a Teams link as the conversation. Add `--from` with a name, email or MRI to see one person’s messages; duplicate names are refused with the matching people listed.
+- `people find` — directory candidates for a name, with email, title and MRI so an ambiguous name can be resolved deterministically.
 - `calendar` — events for a window with join links, organizer, location and response fields.
 - `presence status` — current availability, activity, out-of-office and preferred status.
 - `auth status` — reports sign-in health and each service without printing credentials.
@@ -151,7 +153,7 @@ It emits HTTP spans plus `tms.client.requests` and `tms.client.request.duration`
 | `internal/cli/` | Command app, one file per command; `App` accepts its writers and client |
 | `cmd/tms/main.go` | Tiny entry point that calls `cli.Main` |
 
-Team content operations are fixed GET calls; presence adds typed heartbeat and preferred-status calls. There is no generic request method and no send, edit, delete, react or mark-read operation.
+Team content operations are fixed GET calls; presence adds typed heartbeat and preferred-status calls. People lookup uses Microsoft Graph `/users`; `--from` filters messages on the canonical sender MRI. There is no generic request method and no send, edit, delete, react or mark-read operation.
 
 ## Releasing
 
@@ -169,4 +171,4 @@ go test ./...
 go vet ./...
 ```
 
-The public SDK is the `teams` package (`github.com/eduvhc/tms/teams`), the command app is `internal/cli`, and `cmd/tms/main.go` stays small. API endpoint notes are in [`docs/upstream-api.md`](docs/upstream-api.md). This is an unofficial project, not affiliated with Microsoft; use it only with accounts you are authorized to use and in line with your organization's policies.
+The public SDK is the `teams` package (`github.com/eduvhc/tms/teams`), the command app is `internal/cli` behind a small `Backend` interface, and `cmd/tms/main.go` stays small. API endpoint notes are in [`docs/upstream-api.md`](docs/upstream-api.md). This is an unofficial project, not affiliated with Microsoft; use it only with accounts you are authorized to use and in line with your organization's policies.
