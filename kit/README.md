@@ -9,9 +9,10 @@ Shared Go helpers for agent-facing command-line tools and their MCP servers.
 - `text`: cutting text to a length, HTML to plain text without quoted replies, and stripping quoted mail and signatures.
 - `command`: runs a command by absolute path without a shell, with a clean environment, a timeout, an output limit and redacted errors; `Parallel` runs calls with a concurrency limit, keeps their order and stops at the first error.
 - `mcpserver`: typed MCP servers over stdio or Streamable HTTP, built on the official Model Context Protocol Go SDK.
+- `telemetry`: OpenTelemetry metrics and traces over OTLP/HTTP, switched on only by an `OTEL_EXPORTER_OTLP_*ENDPOINT` variable, and an enum gauge for a state from a closed set.
 - `update`: a program updates itself from its GitHub release, with a kept previous binary, rollback, an optional writable install directory, and ready-made `update` subcommand and MCP tools.
 
-`update` is the only package with network access, and only to GitHub releases when a command or tool asks it to. The packages contain no domain clients, sessions or command implementations. Each tool keeps those in its own repository and imports only the helpers it needs.
+`update` talks only to GitHub releases, when a command or tool asks it to; `telemetry` talks only to the OTLP endpoint the deployment configures, and to nothing when none is set. The packages contain no domain clients, sessions or command implementations. Each tool keeps those in its own repository and imports only the helpers it needs.
 
 ```sh
 cd kit
@@ -122,3 +123,24 @@ called first in `main`, runs `exec` on `<dir>/<binary>` when the version in its 
 version; `<PROGRAM>_UPDATE_REEXEC` guards against loops. After a rollback the state file names the restored version, and `Prefer` runs it only while it is
 still newer than the image's binary. Deleting the volume returns to the image. The program is still the old
 version until the process restarts, which in a container means the gateway reconnects or the container restarts.
+
+## Telemetry
+
+`telemetry.Start` reads the standard `OTEL_*` variables and returns `nil` when no endpoint is set or `OTEL_SDK_DISABLED` is true. A `nil` `*Telemetry` is safe: `Meter` and `Tracer` return no-op ones and `Shutdown` does nothing, so callers never branch on whether telemetry is on. `Options.Name` and `Version` are defaults; `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` override them, so a deployment names the service. `OTEL_METRIC_EXPORT_INTERVAL` and `OTEL_EXPORTER_OTLP_*` control the rest. `Start` also sets the global OpenTelemetry providers for code that uses them.
+
+```go
+started, _ := telemetry.Start(ctx, telemetry.Options{Name: "example", Version: version})
+defer started.Shutdown(context.Background())
+
+meter := started.Meter("example")
+ticks, _ := meter.Int64Counter("example.ticks")
+ticks.Add(ctx, 1, metric.WithAttributes(attribute.String("result", "ok")))
+```
+
+Declare instruments with the OpenTelemetry API; the package adds only what every tool would otherwise repeat. `Enum` registers an observable gauge for a state with a fixed set of values: it reports 1 for the current value and 0 for the others on every collection, so the series count is the number of values and an unexpected value adds none.
+
+```go
+telemetry.Enum(meter, "example.state", "category", []string{"online", "away", "offline"}, func() string { return current() })
+```
+
+Keep label values to closed sets, never free text or identifiers, so the series count stays bounded.
