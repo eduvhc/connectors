@@ -28,24 +28,3 @@ archives:
 changelog:
   disable: true
 
-homebrew_casks:
-  - name: tms
-    binaries:
-      - tms
-    repository:
-      owner: eduvhc
-      name: homebrew-tap
-      branch: main
-      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
-    directory: Casks
-    homepage: "https://github.com/eduvhc/connectors/tree/main/teams"
-    url:
-      template: "https://github.com/eduvhc/connectors/releases/download/teams/v{{ .Version }}/{{ .ArtifactName }}"
-    description: "Microsoft Teams from your terminal."
-    license: MIT
-    hooks:
-      post:
-        install_steps: |
-          on_macos do
-            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/tms"]
-          end

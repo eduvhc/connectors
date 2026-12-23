@@ -49,6 +49,6 @@ git tag -a teams/v0.9.0 -m "teams v0.9.0" && git push origin teams/v0.9.0
 
 A connector built against a changed `kit` needs that `kit` tagged first (`kit/v0.2.0`) and required in its `go.mod`,
 because releases build with `GOWORK=off`. A `kit` tag publishes only the Go module. A connector tag runs its tests,
-builds archives and checksums with GoReleaser, publishes them on a GitHub release under the same tag, and pushes the
-Homebrew cask to `eduvhc/homebrew-tap` when the connector has one; that needs the `HOMEBREW_TAP_GITHUB_TOKEN` secret.
+builds archives and checksums with GoReleaser, and publishes them on a GitHub release under the same tag. Install with
+`go install` or mise from those releases; there is no Homebrew tap.
 GoReleaser's own monorepo support is a paid feature, so the workflow publishes the release itself.

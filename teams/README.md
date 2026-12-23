@@ -7,8 +7,7 @@
 ## Quick start
 
 ```bash
-brew trust eduvhc/tap
-brew install --cask eduvhc/tap/tms
+go install github.com/eduvhc/connectors/teams/cmd/tms@latest
 tms login
 tms chats --json -n 5
 ```
@@ -17,11 +16,10 @@ tms chats --json -n 5
 
 ## Install
 
-With Homebrew:
+With mise, from the GitHub release:
 
 ```bash
-brew trust eduvhc/tap
-brew install --cask eduvhc/tap/tms
+mise use -g 'github:eduvhc/connectors[version_prefix=teams/v,matching=tms_]'
 ```
 
 Or with Go:
@@ -117,7 +115,7 @@ tms update --json
 `tms update` resolves the latest published GitHub release, compares semantic versions, downloads the archive for the current OS/architecture and its checksums manifest, verifies SHA-256, extracts the binary and replaces the executable atomically. Failed checks or downloads leave the current binary untouched.
 
 - `--check` reports `currentVersion`, `latestVersion`, `updateAvailable`, `installMethod`, `devBuild` and `updateCommand` when relevant, without downloading or replacing anything.
-- Homebrew installs (`Caskroom`/`Cellar`) are not overwritten; use `brew upgrade --cask eduvhc/tap/tms`. `tms update --check` reports availability with `installMethod: "homebrew"` and `updateCommand`, and `tms update --json` returns that structured refusal with exit 1.
+- mise installs (`mise/installs/`) are not overwritten; use `mise upgrade github:eduvhc/connectors`. `tms update --check` reports availability with `installMethod: "mise"` and `updateCommand`, and `tms update --json` returns that structured refusal with exit 1.
 - Development builds (`tms --version` prints `dev`) can use `--check` to see the latest release (`devBuild: true`); `tms update` refuses so a checkout or `go run` binary is never replaced.
 - Updates run only when `tms update` is invoked. No command checks or installs updates in the background, and update requests need no Teams sign-in.
 
@@ -248,7 +246,7 @@ git tag -a teams/v0.9.0 -m "teams v0.9.0"
 git push origin teams/v0.9.0
 ```
 
-A `teams/v*` tag runs tests and GoReleaser through the repository's [release workflow](../.github/workflows/release.yml), publishing archives, checksums, notes and the Homebrew cask. `tms update` looks only at `teams/v*` releases. `tms --version` reports the tagged version.
+A `teams/v*` tag runs tests and GoReleaser through the repository's [release workflow](../.github/workflows/release.yml), publishing archives, checksums and notes. `tms update` looks only at `teams/v*` releases. `tms --version` reports the tagged version.
 
 ## Development
 

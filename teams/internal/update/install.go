@@ -11,8 +11,8 @@ import (
 type InstallMethod string
 
 const (
-	InstallDirect   InstallMethod = "direct"
-	InstallHomebrew InstallMethod = "homebrew"
+	InstallDirect InstallMethod = "direct"
+	InstallMise   InstallMethod = "mise"
 )
 
 type Target struct {
@@ -66,8 +66,8 @@ func executableMode(mode os.FileMode) os.FileMode {
 
 func DetectInstallMethod(path string) InstallMethod {
 	normalized := filepath.ToSlash(path)
-	if strings.Contains(normalized, "/Caskroom/") || strings.Contains(normalized, "/Cellar/") {
-		return InstallHomebrew
+	if strings.Contains(normalized, "/mise/installs/") {
+		return InstallMise
 	}
 	return InstallDirect
 }

@@ -298,10 +298,9 @@ func TestGitHubSourceLatestAndDownload(t *testing.T) {
 
 func TestFileInstallerDetectResolveAndReplace(t *testing.T) {
 	for path, want := range map[string]InstallMethod{
-		"/opt/homebrew/Caskroom/tms/0.6.0/tms":                InstallHomebrew,
-		"/home/linuxbrew/.linuxbrew/Cellar/tms/0.6.0/bin/tms": InstallHomebrew,
-		"/usr/local/bin/tms":                                  InstallDirect,
-		"/Users/me/bin/tms":                                   InstallDirect,
+		"/Users/me/.local/share/mise/installs/github-eduvhc-connectors/0.9.0/tms": InstallMise,
+		"/usr/local/bin/tms": InstallDirect,
+		"/Users/me/bin/tms":  InstallDirect,
 	} {
 		if got := DetectInstallMethod(path); got != want {
 			t.Fatalf("DetectInstallMethod(%q) = %q, want %q", path, got, want)
@@ -352,9 +351,9 @@ func TestFileInstallerDetectResolveAndReplace(t *testing.T) {
 	if err := installer.Replace(Target{Path: "", Method: InstallDirect}, []byte("x")); err == nil {
 		t.Fatal("expected empty path error")
 	}
-	err = installer.Replace(Target{Path: resolvedRealPath, Method: InstallHomebrew, Mode: 0o755}, []byte("x"))
+	err = installer.Replace(Target{Path: resolvedRealPath, Method: InstallMise, Mode: 0o755}, []byte("x"))
 	var managed *ManagedInstallError
-	if !errors.As(err, &managed) || managed.Command != HomebrewUpgradeCommand {
+	if !errors.As(err, &managed) || managed.Command != MiseUpgradeCommand {
 		t.Fatalf("managed replace error = %v", err)
 	}
 	if err := installer.Replace(Target{Path: filepath.Join(directory, "missing", "tms"), Method: InstallDirect}, []byte("x")); err == nil {
@@ -471,9 +470,9 @@ func TestUpdaterRefusesDevManagedAndUnsupported(t *testing.T) {
 	}
 
 	updater.goos = "darwin"
-	installer.target = Target{Path: "/opt/homebrew/Caskroom/tms/0.6.0/tms", Method: InstallHomebrew, Mode: 0o755}
+	installer.target = Target{Path: "/Users/me/.local/share/mise/installs/github-eduvhc-connectors/0.6.0/tms", Method: InstallMise, Mode: 0o755}
 	check, err = updater.Check(context.Background())
-	if err != nil || check.InstallMethod != InstallHomebrew || check.UpdateCommand != HomebrewUpgradeCommand || !check.UpdateAvailable {
+	if err != nil || check.InstallMethod != InstallMise || check.UpdateCommand != MiseUpgradeCommand || !check.UpdateAvailable {
 		t.Fatalf("managed check = %+v, %v", check, err)
 	}
 	source.latestCalls = 0
@@ -481,10 +480,10 @@ func TestUpdaterRefusesDevManagedAndUnsupported(t *testing.T) {
 	installer.replaceCalls = 0
 	result, err := updater.Update(context.Background())
 	var managed *ManagedInstallError
-	if !errors.As(err, &managed) || managed.Command != HomebrewUpgradeCommand {
+	if !errors.As(err, &managed) || managed.Command != MiseUpgradeCommand {
 		t.Fatalf("managed update error = %v", err)
 	}
-	if result.CurrentVersion != "0.6.0" || result.InstallMethod != InstallHomebrew || result.UpdateCommand != HomebrewUpgradeCommand || result.LatestVersion != "" {
+	if result.CurrentVersion != "0.6.0" || result.InstallMethod != InstallMise || result.UpdateCommand != MiseUpgradeCommand || result.LatestVersion != "" {
 		t.Fatalf("managed update result = %+v", result)
 	}
 	if source.latestCalls != 0 || len(source.downloads) != 0 || installer.replaceCalls != 0 {

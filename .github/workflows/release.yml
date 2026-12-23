@@ -52,17 +52,3 @@ jobs:
           git log --no-merges --format='- %s' "$range" -- "$CONNECTOR" kit > notes.md
           gh release create "$GITHUB_REF_NAME" --title "$CONNECTOR $VERSION" --notes-file notes.md \
             "$CONNECTOR"/dist/*.tar.gz "$CONNECTOR"/dist/*_checksums.txt
-      - if: steps.tag.outputs.binary == 'true' && hashFiles(format('{0}/dist/homebrew/Casks/*.rb', steps.tag.outputs.connector)) != ''
-        env:
-          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
-          CONNECTOR: ${{ steps.tag.outputs.connector }}
-        run: |
-          if [ -z "$TAP_TOKEN" ]; then echo "::warning::HOMEBREW_TAP_GITHUB_TOKEN is not set; the cask was not published"; exit 0; fi
-          git clone -q "https://x-access-token:${TAP_TOKEN}@github.com/eduvhc/homebrew-tap.git" tap
-          mkdir -p tap/Casks
-          cp "$CONNECTOR"/dist/homebrew/Casks/*.rb tap/Casks/
-          cd tap
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Casks
-          git diff --cached --quiet || { git commit -q -m "Update $(ls Casks/*.rb | xargs -n1 basename | tr '\n' ' ')from $GITHUB_REF_NAME"; git push -q; }

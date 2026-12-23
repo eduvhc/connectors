@@ -64,8 +64,7 @@ tms update --json
 - `cache status` shows cached row counts; `cache clear` removes local cache content (or one conversation's data) when
   the user asks to reset it.
 - `update --check` reports whether a newer release exists without changing anything. Run `tms update` only when the
-  user asks to update the CLI; never update during a Teams task. Homebrew installs update with `brew upgrade --cask
-  eduvhc/tap/tms`.
+  user asks to update the CLI; never update during a Teams task. mise installs update with `mise upgrade github:eduvhc/connectors`.
 
 ## Rules
 

@@ -36,7 +36,7 @@ func (e *ManagedInstallError) Error() string {
 }
 
 var managedInstallCommands = map[InstallMethod]string{
-	InstallHomebrew: HomebrewUpgradeCommand,
+	InstallMise: MiseUpgradeCommand,
 }
 
 func updateCommandFor(method InstallMethod) string {

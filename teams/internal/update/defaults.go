@@ -19,7 +19,7 @@ const (
 	checksumsSuffix = "_checksums.txt"
 	userAgentPrefix = "tms"
 
-	HomebrewUpgradeCommand = "brew upgrade --cask eduvhc/tap/tms"
+	MiseUpgradeCommand = "mise upgrade github:eduvhc/connectors"
 
 	maxReleaseBytes = 4 << 20
 	maxChecksumSize = 1 << 20
