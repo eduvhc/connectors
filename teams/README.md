@@ -131,7 +131,7 @@ The loop never starts a device-code sign-in: run `tms login` with the same `TMS_
 
 ### Changing the hours from an agent
 
-`presence run --mcp ADDR` serves three MCP tools over Streamable HTTP in the same process, so an agent can change the hours without a deploy. It needs `TMS_MCP_TOKEN` or `TMS_MCP_TOKEN_FILE` and refuses to start without one, and it exposes nothing else: no Teams content and no way to set a status.
+`presence run --mcp ADDR` serves three MCP tools over Streamable HTTP in the same process, so an agent can change the hours without a deploy. It needs `TMS_MCP_TOKEN` or `TMS_MCP_TOKEN_FILE` of at least 16 bytes and refuses to start without one. Unlike `tms mcp --http`, which serves only the loopback address, `ADDR` may be any interface, such as `0.0.0.0:8765` in a container that a gateway reaches; it exposes nothing else: no Teams content and no way to set a status.
 
 | Tool | Does |
 | --- | --- |

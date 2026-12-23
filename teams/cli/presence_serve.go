@@ -18,9 +18,10 @@ func (a *App) servePresence(ctx context.Context, runner *keepalive.Runner, sourc
 			Observe: observeMCPTool,
 		})
 		options := mcpserver.HTTPOptions{
-			Addr:         mcpAddr,
-			TokenEnv:     "TMS_MCP_TOKEN",
-			TokenFileEnv: "TMS_MCP_TOKEN_FILE",
+			Addr:             mcpAddr,
+			TokenEnv:         "TMS_MCP_TOKEN",
+			TokenFileEnv:     "TMS_MCP_TOKEN_FILE",
+			AllowNonLoopback: true,
 		}
 		if _, err := server.HTTPHandler(options); err != nil {
 			fmt.Fprintln(a.err, "tms presence run:", err)
