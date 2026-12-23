@@ -39,7 +39,7 @@ func (t *toolset) calendar(ctx context.Context, input calendarInput) (calendarOu
 	if err != nil {
 		return calendarOutput{}, err
 	}
-	now := cfg.Now().In(location)
+	now := configNow(cfg).In(location)
 	var from time.Time
 	switch strings.ToLower(strings.TrimSpace(input.From)) {
 	case "", "today":

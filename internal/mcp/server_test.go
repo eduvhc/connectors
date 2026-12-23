@@ -538,3 +538,47 @@ func TestSyncCachedReadsAndCacheStatus(t *testing.T) {
 		t.Fatalf("partial sync = %s", text)
 	}
 }
+
+func TestCalendarUsesRealClockWhenConfigNowIsNil(t *testing.T) {
+	fake := &fakeBackend{calendarEvents: []teams.CalendarEvent{{Subject: "Now", Start: teams.TimePoint{DateTime: "2026-12-23T09:00:00"}, End: teams.TimePoint{DateTime: "2026-12-23T10:00:00"}}}}
+	path := filepath.Join(t.TempDir(), "cache", "cache.db")
+	cfg := teams.DefaultConfig()
+	cfg.DataDir = filepath.Dir(path)
+	cfg.TimeZone = "Europe/Lisbon"
+	cfg.Now = nil
+	server := servermcp.NewServer(servermcp.Options{
+		Version:       "test",
+		Config:        func() teams.Config { return cfg },
+		Client:        func(teams.Config) servermcp.Backend { return fake },
+		OpenStore:     func(teams.Config) (app.Store, error) { return sqlite.Open(path) },
+		OpenReadStore: func(teams.Config) (app.Store, error) { return sqlite.OpenReadOnly(path) },
+		SafeError:     servermcp.SafeError,
+	})
+	t.Setenv("TMS_MCP_TEST_TOKEN", "secret-token")
+	handler, err := server.HTTPHandler(toolkitmcp.HTTPOptions{TokenEnv: "TMS_MCP_TEST_TOKEN"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	client := sdk.NewClient(&sdk.Implementation{Name: "test-client", Version: "1"}, nil)
+	session, err := client.Connect(context.Background(), &sdk.StreamableClientTransport{
+		Endpoint:             httpServer.URL + "/mcp",
+		HTTPClient:           &http.Client{Transport: bearerTransport{token: "secret-token"}},
+		DisableStandaloneSSE: true,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	result, err := session.CallTool(context.Background(), &sdk.CallToolParams{Name: "calendar", Arguments: map[string]any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.IsError {
+		t.Fatalf("calendar error: %+v", result)
+	}
+	if len(fake.calendarOptions) != 1 {
+		t.Fatalf("calendar options = %+v", fake.calendarOptions)
+	}
+}

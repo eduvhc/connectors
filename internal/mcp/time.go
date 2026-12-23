@@ -31,6 +31,13 @@ func resolveZone(requested string, cfg teams.Config) (*time.Location, error) {
 	return location, nil
 }
 
+func configNow(cfg teams.Config) time.Time {
+	if cfg.Now != nil {
+		return cfg.Now()
+	}
+	return time.Now()
+}
+
 func formatMessageTime(value string, location *time.Location) string {
 	if value == "" || location == nil {
 		return value
