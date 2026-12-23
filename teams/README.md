@@ -45,6 +45,9 @@ tms messages [--json] <conversation> [-n 50] [--thread ROOT] [--from PERSON] [--
 tms people find <query> [--json] [--cached]
 tms calendar [--json] [--from today] [--days 7] [--timezone ZONE] [--limit 100]
 tms presence status [--json]
+tms presence run [--interval 30s]
+tms presence health
+tms presence events [N]
 tms sync [--json] [--conversation ID] [--limit 25] [--messages 50]
 tms cache status [--json]
 tms cache clear [--conversation ID] [--json]
@@ -59,6 +62,9 @@ tms --version
 - `people find` — directory candidates for a name, with email, title and MRI so an ambiguous name can be resolved deterministically. `--cached` searches cached senders only.
 - `calendar` — events for a window with join links, organizer, location and response fields.
 - `presence status` — current availability, activity, out-of-office and preferred status.
+- `presence run` — keeps you showing Online during working hours and Away after them, until stopped. See [Keeping presence](#keeping-presence).
+- `presence health` — reads the state `presence run` writes and exits 1 when sign-in is missing, rounds are failing or stale, or the status is stuck. Suitable as a container healthcheck.
+- `presence events [N]` — the last N lines of the JSONL record `presence run` keeps (default 20).
 - `auth status` — reports sign-in health and each service without printing credentials.
 - `sync` — explicitly copies recent conversations, messages and sender names into the local cache using read-only Teams calls. `--conversation` narrows to one chat or channel link/ID; `--limit` and `--messages` bound the work. A failed conversation is reported without stopping the rest, and the command exits 1 when any conversation failed.
 - `cache status` — shows the cache file path and row counts.
@@ -101,6 +107,37 @@ An OpenCode local server entry:
 ```
 
 Behind a remote gateway, run `tms mcp --http` on the machine that owns the sign-in and protect it with `TMS_MCP_TOKEN` or `TMS_MCP_TOKEN_FILE`.
+
+## Keeping presence
+
+Teams shows you Online only while a client reports activity. `tms presence run` is that client, from the same sign-in as the rest of `tms`. Every `--interval` (default 30 seconds) it reads your presence, then holds a Web endpoint session with `PUT /v1/me/endpoints/` and `POST /v1/me/reportmyactivity/`.
+
+- In working hours the session reports Available. After them it reports Away and, once, when you are Available or Away and not in a call or meeting, sets the preferred status to Away so every device agrees.
+- At the next start of working hours it clears a preferred Away. Any other preferred status (Busy, Do not disturb) is left alone. If the clear fails it is retried on later rounds.
+- While Teams reports out of office, nothing is written: no heartbeat, no Away. The status is only read, to notice when it ends.
+- Working hours come from the environment: `KEEP_ACTIVE_DAYS` (`1 2 3 4 5`, Monday 1 to Sunday 7), `KEEP_ACTIVE_FROM` (`0900`), `KEEP_ACTIVE_UNTIL` (`1800`) and `KEEP_ACTIVE_SLACK` (minutes, default 0). Each day starts up to slack minutes earlier and ends up to as many later, drawn from the date. Times use the process's local zone, so set `TZ` in a container.
+- State is `presence-state.json` and the event record `presence-events.jsonl` in the data directory, both `0600`. The endpoint ID in the state is reused across restarts. Every change in what colleagues see, sign-in loss and return, failed rounds and working-hours changes are also one JSON log line each on stdout (`presence.changed`, `auth.expired`, `auth.restored`, `tick.failed`, `working_hours.started`, `working_hours.ended`, `out_of_office.paused`). A failure is logged again only when its reason changes.
+- `presence health` fails when sign-in is missing or expired, three rounds in a row failed, no round completed in 6 minutes, an Appear away survived the start of working hours, or Teams still shows Available 30 minutes after they ended.
+
+The loop never starts a device-code sign-in: run `tms login` with the same `TMS_DATA_DIR` and the next round picks it up. `tms mcp` never exposes presence writes.
+
+### Presence metrics
+
+With an OTLP endpoint set (see [Telemetry](#telemetry)), `presence run` also reports these. Every label value comes from a closed set, so the worst case is 19 series.
+
+| Metric | Labels | Meaning |
+| --- | --- | --- |
+| `presence.state` | `category`: `online`, `away`, `out_of_office`, `offline` | 1 for what colleagues see, 0 for the others |
+| `presence.state.since` | | Unix time the category began |
+| `presence.transitions` | `to`: the categories | Changes of status after the first observation |
+| `presence.ticks` | `result`: `ok`, `failure`, `auth_error` | Rounds of the loop |
+| `presence.tick.duration` | `operation`: `round` | Seconds a whole round took, in 8 buckets from 50 ms to 10 s |
+| `presence.consecutive.failures` | | Failed rounds in a row |
+| `presence.last.success` | | Unix time of the last good round, 0 before the first |
+| `presence.health.problem` | `reason`: `auth_expired`, `stuck_away`, `late_available` | 1 while `presence health` would report it |
+| `presence.working.hours` | | 1 inside today's working hours |
+
+Exporter trouble drops telemetry and never fails a round.
 
 ## Updating
 
@@ -231,7 +268,8 @@ It emits HTTP spans plus `tms.client.requests` and `tms.client.request.duration`
 | `client/chat.go`, `client/graph.go`, `client/people.go` | Teams chat, Microsoft Graph and people adapters |
 | `client/presence_types.go`, `client/presence.go`, `client/presence_controller.go` | Presence types, transport and policy controller |
 | `client/client.go`, `client/models.go` | Public SDK and models |
-| `client/telemetry.go` | OpenTelemetry layer |
+| `client/telemetry.go` | HTTP request spans and metrics, on [`kit/telemetry`](../kit/README.md#telemetry) |
+| `internal/keepalive/` | `presence run`: working-hours schedule, policy over `client.PresenceController`, state, events, health and metrics |
 | `internal/app/` | Kernel use cases and ports (`Source`, `Store`): sync, cached reads, people resolution, cache status/clear |
 | `internal/cache/sqlite/` | SQLite adapter behind `app.Store`, versioned migrations and WAL |
 | `mcp/` | MCP tool adapter: typed read-only tools, compact results, limits and safe errors over `internal/app` and `client` |
