@@ -43,7 +43,7 @@ func personFromGraph(user graphUser) Person {
 		email = user.UserPrincipalName
 	}
 	return Person{
-		MRI:        "8:orgid:" + user.ID,
+		MRI:        orgIDPrefix + user.ID,
 		Name:       user.DisplayName,
 		Email:      email,
 		JobTitle:   user.JobTitle,
@@ -87,28 +87,28 @@ func sortPeople(people []Person) {
 	})
 }
 
+func (c *Client) searchExact(ctx context.Context, id string, fallback []Person) ([]Person, error) {
+	person, err := c.lookupUser(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if person != nil {
+		return []Person{*person}, nil
+	}
+	return fallback, nil
+}
+
 func (c *Client) SearchPeople(ctx context.Context, query string) ([]Person, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return nil, errors.New("people query is required")
 	}
-	if strings.HasPrefix(query, "8:orgid:") {
-		person, err := c.lookupUser(ctx, strings.TrimPrefix(query, "8:orgid:"))
-		if err != nil {
-			return nil, err
-		}
-		if person != nil {
-			return []Person{*person}, nil
-		}
-		return []Person{{MRI: query}}, nil
+	if strings.HasPrefix(query, orgIDPrefix) {
+		return c.searchExact(ctx, strings.TrimPrefix(query, orgIDPrefix), []Person{{MRI: query}})
 	}
 	if strings.Contains(query, "@") {
-		person, err := c.lookupUser(ctx, query)
-		if err != nil {
-			return nil, err
-		}
-		if person != nil {
-			return []Person{*person}, nil
+		if found, err := c.searchExact(ctx, query, nil); err != nil || found != nil {
+			return found, err
 		}
 	}
 	filter := fmt.Sprintf("startswith(displayName,'%s')", escapeOData(query))
@@ -125,7 +125,7 @@ func (c *Client) SearchPeople(ctx context.Context, query string) ([]Person, erro
 	people := make([]Person, 0, len(page.Value))
 	for _, user := range page.Value {
 		person := personFromGraph(user)
-		if person.MRI == "8:orgid:" || person.Name == "" {
+		if person.MRI == orgIDPrefix || person.Name == "" {
 			continue
 		}
 		if _, exists := seen[person.MRI]; exists {
@@ -136,51 +136,4 @@ func (c *Client) SearchPeople(ctx context.Context, query string) ([]Person, erro
 	}
 	sortPeople(people)
 	return people, nil
-}
-
-func MatchPerson(query string, candidates []Person) (Person, error) {
-	query = strings.TrimSpace(query)
-	if query == "" {
-		return Person{}, errors.New("people query is required")
-	}
-	if len(candidates) == 0 {
-		return Person{}, fmt.Errorf("%w: %s", ErrPersonNotFound, query)
-	}
-	var exact []Person
-	for _, candidate := range candidates {
-		if strings.EqualFold(strings.TrimSpace(candidate.Name), query) || strings.EqualFold(candidate.Email, query) {
-			exact = append(exact, candidate)
-		}
-	}
-	if len(exact) == 1 {
-		return exact[0], nil
-	}
-	if len(exact) > 1 {
-		return Person{}, &AmbiguousPersonError{Query: query, Candidates: exact}
-	}
-	if len(candidates) == 1 {
-		return candidates[0], nil
-	}
-	return Person{}, &AmbiguousPersonError{Query: query, Candidates: candidates}
-}
-
-func (c *Client) ResolvePerson(ctx context.Context, query string) (Person, error) {
-	query = strings.TrimSpace(query)
-	if query == "" {
-		return Person{}, errors.New("people query is required")
-	}
-	if strings.HasPrefix(query, "8:") {
-		if strings.HasPrefix(query, "8:orgid:") {
-			person, err := c.lookupUser(ctx, strings.TrimPrefix(query, "8:orgid:"))
-			if err == nil && person != nil {
-				return *person, nil
-			}
-		}
-		return Person{MRI: query}, nil
-	}
-	candidates, err := c.SearchPeople(ctx, query)
-	if err != nil {
-		return Person{}, err
-	}
-	return MatchPerson(query, candidates)
 }

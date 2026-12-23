@@ -56,6 +56,7 @@ const (
 	graphDateTimeFormat       = "2006-01-02T15:04:05Z"
 	channelThreadSuffix       = "@thread.tacv2"
 	legacyChannelThreadSuffix = "@thread.skype"
+	orgIDPrefix               = "8:orgid:"
 	chatIDPrefix              = "19:"
 	threadMessageSeparator    = ";messageid="
 
