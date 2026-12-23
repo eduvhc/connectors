@@ -5,6 +5,8 @@ import (
 	"time"
 )
 
+var maxExpandedSize int64 = 2 * maxBinarySize
+
 const (
 	defaultAPIBase  = "https://api.github.com"
 	githubAccept    = "application/vnd.github+json"
