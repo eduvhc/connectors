@@ -158,7 +158,7 @@ People lookup maps Graph users to `Person` records:
 }
 ```
 
-A query is accepted as an MRI, email/UPN or name prefix. Duplicate display names return multiple candidates and never pick one automatically; exact email or MRI disambiguates. `tms people find <query>` exposes the candidates.
+A query is accepted as an MRI, email/UPN or name prefix (`startswith(displayName, ...)`; `$search` is not used because it needs the `ConsistencyLevel: eventual` header and was not verified with this sign-in). Duplicate display names return multiple candidates and never pick one automatically; exact email or MRI disambiguates. `tms people find <query>` exposes the candidates.
 
 ### Presence status
 
@@ -166,11 +166,12 @@ A query is accepted as an MRI, email/UPN or name prefix. Duplicate display names
 
 ## Pagination and retries
 
-- **Conversations/messages:** follow `_metadata.backwardLink` until the requested limit or no link remains. Results are returned oldest to newest.
+- **Conversations/messages:** follow `_metadata.backwardLink` until the requested limit or no link remains, or until `StopAtID` is met (sync uses it to fetch only new messages). Results are returned oldest to newest.
 - **Graph:** follow `@odata.nextLink` until the requested limit or no link remains.
-- **Retries:** GET requests retry transient network failures, HTTP 429 and HTTP 5xx up to three attempts. Honour `Retry-After` (seconds or HTTP date) and cap waits at 30 seconds.
+- **Link safety:** a page link is followed only if its scheme and host equal the configured Graph or chat base, so the bearer token never leaves it. A repeated link or more than 500 pages ends the read with an error.
+- **Retries:** GET requests retry transient network failures, HTTP 429 and HTTP 5xx up to three attempts; a cancelled context is never retried. HTTP 401 drops the cached token or `authz` session and retries once. Honour `Retry-After` (seconds or HTTP date) and cap waits at 30 seconds.
 - **Pacing:** optional client-side delay and jitter can be configured with `TMS_REQUEST_DELAY` and `TMS_REQUEST_JITTER`.
-- **Response cap:** responses are capped at 16 MiB.
+- **Response cap:** responses over 16 MiB fail with "response too large" instead of being cut.
 - **Sender filtering:** `QueryMessages` scans pages until `Limit` messages match the canonical sender MRI, history ends, or `ScanLimit` (default 1,000, max 10,000) is reached. The result reports `Scanned` and `Truncated`. Sender values that arrive as contact URLs are normalised to their `8:...` MRI.
 
 ## Presence model
