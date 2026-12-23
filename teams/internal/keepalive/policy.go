@@ -59,7 +59,7 @@ func canAppearAway(status client.PresenceStatus) bool {
 }
 
 type Policy struct {
-	Schedule Schedule
+	Schedule ScheduleSource
 	State    *State
 	Events   *Events
 	Metrics  *Metrics
@@ -75,7 +75,7 @@ func (p *Policy) Decide(_ context.Context, current client.PresenceStatus, now ti
 		return client.PresenceAction{}, nil
 	}
 	today := now.Format(dateLayout)
-	if !p.Schedule.Inside(now) {
+	if !p.Schedule.Current(now).Inside(now) {
 		return p.afterHours(current), nil
 	}
 	action := client.PresenceAction{Heartbeat: &client.PresenceState{Availability: client.PresenceAvailable, Activity: client.ActivityAvailable}}

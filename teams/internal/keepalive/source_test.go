@@ -1,0 +1,124 @@
+package keepalive
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eduvhc/connectors/teams/client"
+)
+
+func newSource(t *testing.T) (*Source, *Store) {
+	t.Helper()
+	store := NewStore(t.TempDir())
+	events := NewEvents(store.EventsPath(), slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	return &Source{Default: testSchedule(t, "0"), Store: store, Events: events}, store
+}
+
+func TestSourceUsesTheDefaultsUntilAnOverrideIsSet(t *testing.T) {
+	source, _ := newSource(t)
+	now := at("2026-12-23", 8, 45)
+	if source.Current(now).Inside(now) {
+		t.Fatal("08:45 is before the default 09:00")
+	}
+	view := source.Describe(now)
+	if view.Source != "default" || view.Active.From != "09:00" || view.Working {
+		t.Fatalf("default view: %+v", view)
+	}
+	if _, err := source.Set(Request{From: "0830", Until: "1830", SlackMinutes: intp(0)}, now); err != nil {
+		t.Fatal(err)
+	}
+	if !source.Current(now).Inside(now) {
+		t.Fatal("the override must apply at once")
+	}
+	view = source.Describe(now)
+	if view.Source != "override" || view.Active.From != "08:30" || view.Default.From != "09:00" || view.Today != "08:30 to 18:30" || !view.Working {
+		t.Fatalf("override view: %+v", view)
+	}
+}
+
+func TestSourceWritesAPrivateFileAndRecordsTheChange(t *testing.T) {
+	source, store := newSource(t)
+	now := at("2026-12-23", 10, 0)
+	if _, err := source.Set(Request{SlackMinutes: intp(15)}, now); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(store.dir, overrideFile))
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("override file: %v %v", info, err)
+	}
+	lines := strings.Join(Tail(store.EventsPath(), 0), "\n")
+	if !strings.Contains(lines, EventScheduleChanged) || !strings.Contains(lines, "15 minutes") {
+		t.Fatalf("events: %s", lines)
+	}
+}
+
+func TestSourceRejectsABadRequestWithoutTouchingTheFile(t *testing.T) {
+	source, store := newSource(t)
+	if _, err := source.Set(Request{From: "1900", Until: "0800"}, at("2026-12-23", 10, 0)); err == nil {
+		t.Fatal("expected an error")
+	}
+	if _, err := os.Stat(filepath.Join(store.dir, overrideFile)); !os.IsNotExist(err) {
+		t.Fatal("a rejected request must not write")
+	}
+}
+
+func TestSourceResetReturnsToTheDefaults(t *testing.T) {
+	source, store := newSource(t)
+	now := at("2026-12-23", 10, 0)
+	source.Set(Request{From: "0700"}, now)
+	view, err := source.Reset(now)
+	if err != nil || view.Source != "default" || view.Active.From != "09:00" {
+		t.Fatalf("reset: %+v %v", view, err)
+	}
+	if _, err := source.Reset(now); err != nil {
+		t.Fatalf("resetting twice must be fine: %v", err)
+	}
+	if !strings.Contains(strings.Join(Tail(store.EventsPath(), 0), "\n"), EventScheduleReset) {
+		t.Fatal("reset was not recorded")
+	}
+}
+
+func TestSourceExpiresAnOverrideAfterItsLastDay(t *testing.T) {
+	source, _ := newSource(t)
+	source.Set(Request{From: "0700", Through: "2026-12-24"}, at("2026-12-23", 10, 0))
+	if got := source.Current(at("2026-12-24", 7, 30)); got.From != 420 {
+		t.Fatalf("the last day still uses the override: %+v", got.Info())
+	}
+	if got := source.Current(at("2026-12-25", 7, 30)); got.From != 540 {
+		t.Fatalf("the day after falls back to the defaults: %+v", got.Info())
+	}
+}
+
+func TestSourceIgnoresACorruptFile(t *testing.T) {
+	source, store := newSource(t)
+	os.WriteFile(filepath.Join(store.dir, overrideFile), []byte("{not json"), 0o600)
+	if got := source.Current(at("2026-12-23", 10, 0)); got.From != 540 {
+		t.Fatalf("a corrupt file must fall back to the defaults: %+v", got.Info())
+	}
+	os.WriteFile(filepath.Join(store.dir, overrideFile), []byte(`{"days":[1],"from":"2300","until":"2310","slackMinutes":0}`), 0o600)
+	if got := source.Current(at("2026-12-23", 10, 0)); got.From != 540 {
+		t.Fatal("an invalid override must fall back to the defaults")
+	}
+}
+
+func TestPolicyFollowsTheScheduleChangedWhileRunning(t *testing.T) {
+	source, _ := newSource(t)
+	state := &State{}
+	policy := &Policy{Schedule: source, State: state, Events: source.Events}
+	now := at("2026-12-23", 8, 45)
+	action, _ := policy.Decide(context.Background(), available(), now)
+	if action.Heartbeat.Availability != client.PresenceAway {
+		t.Fatalf("before the default start: %+v", action.Heartbeat)
+	}
+	source.Set(Request{From: "0830"}, now)
+	action, _ = policy.Decide(context.Background(), available(), now.Add(30*time.Second))
+	if action.Heartbeat.Availability != client.PresenceAvailable {
+		t.Fatalf("after moving the start earlier: %+v", action.Heartbeat)
+	}
+}

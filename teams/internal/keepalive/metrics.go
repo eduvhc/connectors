@@ -36,11 +36,11 @@ type snapshot struct {
 
 type Gauges struct {
 	latest   atomic.Pointer[snapshot]
-	schedule Schedule
+	schedule ScheduleSource
 	now      func() time.Time
 }
 
-func NewMetrics(meter metric.Meter, schedule Schedule, now func() time.Time) (*Metrics, *Gauges, error) {
+func NewMetrics(meter metric.Meter, schedule ScheduleSource, now func() time.Time) (*Metrics, *Gauges, error) {
 	gauges := &Gauges{schedule: schedule, now: now}
 	if gauges.now == nil {
 		gauges.now = time.Now
@@ -85,7 +85,8 @@ func (g *Gauges) register(meter metric.Meter) error {
 		return err
 	}
 	if err := telemetry.Enum(meter, "presence.health.problem", "reason", problems, func() string {
-		reason, _, _ := check(g.state(), g.schedule, g.now())
+		now := g.now()
+		reason, _, _ := check(g.state(), g.schedule.Current(now), now)
 		return reason
 	}, metric.WithDescription("1 while presence health would report the problem")); err != nil {
 		return err
@@ -110,7 +111,8 @@ func (g *Gauges) register(meter metric.Meter) error {
 	}
 	_, err := meter.Int64ObservableGauge("presence.working.hours", metric.WithInt64Callback(
 		func(_ context.Context, observer metric.Int64Observer) error {
-			if g.schedule.Inside(g.now()) {
+			now := g.now()
+			if g.schedule.Current(now).Inside(now) {
 				observer.Observe(1)
 			} else {
 				observer.Observe(0)
