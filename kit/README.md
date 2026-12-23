@@ -40,7 +40,7 @@ Every tool is annotated `openWorldHint`, and `readOnlyHint` unless its spec sets
 
 `Options.MaxResultBytes` defaults to 16 KiB. A larger JSON result is refused with a tool error. The SDK sends that JSON twice, as `structuredContent` and as escaped text, so `Options.MaxWireBytes` (off by default) bounds the whole encoded result, and `ToolCall.ResultBytes` is always the wire size; trim the result in the handler with `mcpserver.Fit`, which drops items from one end until the result fits and reports `truncated` (`FitBy` takes `DropFront` or `DropBack`). `mcpserver.Limit` applies a default and a maximum to a count.
 
-HTTP mode requires a bearer token from the environment or a file path in an environment variable, serves `/healthz` without authentication and serves MCP at `/mcp`:
+HTTP mode requires a bearer token from the environment or a file path in an environment variable. `ServeHTTP` refuses a token under 16 bytes (`HTTPOptions.MinTokenLength`) and an address that is not loopback unless `AllowNonLoopback` is set; it warns about a token file readable by group or others, caps request bodies at 1 MiB (`MaxRequestBodyBytes`), sets read, idle and header limits, and rejects cross-origin browser requests to `/mcp`. `HTTPHandler` applies only the minimum length you set, serves `/healthz` without authentication and serves MCP at `/mcp`:
 
 ```go
 err := server.ServeHTTP(ctx, mcpserver.HTTPOptions{
