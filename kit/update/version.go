@@ -3,6 +3,7 @@ package update
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"golang.org/x/mod/semver"
@@ -28,9 +29,20 @@ func canonicalVersion(value string) (string, error) {
 	return strings.TrimPrefix(semver.Canonical(candidate), "v"), nil
 }
 
+var pseudoVersion = regexp.MustCompile(`(^|[-.])\d{14}-[0-9a-f]{12}$`)
+
+func isDevelopmentVersion(value string) bool {
+	value = strings.TrimPrefix(strings.TrimSpace(value), "v")
+	if strings.HasSuffix(value, "+dirty") || strings.HasPrefix(value, "0.0.0-") {
+		return true
+	}
+	value, _, _ = strings.Cut(value, "+")
+	return pseudoVersion.MatchString(value)
+}
+
 func currentReleaseVersion(value string) (string, error) {
 	version, err := canonicalVersion(value)
-	if err != nil {
+	if err != nil || isDevelopmentVersion(value) {
 		return "", fmt.Errorf("%w: %q", ErrDevBuild, value)
 	}
 	return version, nil

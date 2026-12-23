@@ -13,6 +13,7 @@ import (
 
 	"github.com/eduvhc/connectors/google/client"
 	"github.com/eduvhc/connectors/google/mcp"
+	"github.com/eduvhc/connectors/kit/cliapp"
 	"github.com/eduvhc/connectors/kit/clock"
 	"github.com/eduvhc/connectors/kit/mcpserver"
 	"github.com/eduvhc/connectors/kit/update"
@@ -82,7 +83,9 @@ func serve(args []string, version string) error {
 	httpAddr := flags.String("http", "", "serve Streamable HTTP on this loopback address instead of stdio")
 	gwsPath := flags.String("gws", "", "path to the gws binary (default: GWS_PATH, then PATH)")
 	updates := update.BindFlags(flags, program)
-	if err := flags.Parse(args); err != nil {
+	valueFlags := updates.ValueFlags()
+	valueFlags["http"], valueFlags["gws"] = true, true
+	if err := flags.Parse(cliapp.ReorderFlags(args, valueFlags)); err != nil {
 		return err
 	}
 	path, err := findGWS(*gwsPath)
