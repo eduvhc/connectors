@@ -2,15 +2,16 @@ package mcp
 
 import (
 	"context"
-	"strings"
 	"time"
+
+	"github.com/eduvhc/toolkit/clock"
 
 	teams "github.com/eduvhc/tms/teams"
 	toolkitmcp "github.com/eduvhc/toolkit/mcp"
 )
 
 type calendarInput struct {
-	From        string `json:"from,omitempty" jsonschema:"today, tomorrow or YYYY-MM-DD"`
+	From        string `json:"from,omitempty" jsonschema:"today, tomorrow, yesterday or YYYY-MM-DD"`
 	Days        int    `json:"days,omitempty" jsonschema:"number of days, 1 to 14"`
 	Timezone    string `json:"timezone,omitempty" jsonschema:"IANA time zone"`
 	IncludeBody bool   `json:"include_body,omitempty" jsonschema:"include the event body when true"`
@@ -40,20 +41,9 @@ func (t *toolset) calendar(ctx context.Context, input calendarInput) (calendarOu
 	if err != nil {
 		return calendarOutput{}, err
 	}
-	now := configNow(cfg).In(location)
-	var from time.Time
-	switch strings.ToLower(strings.TrimSpace(input.From)) {
-	case "", "today":
-		from = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, location)
-	case "tomorrow":
-		next := now.AddDate(0, 0, 1)
-		from = time.Date(next.Year(), next.Month(), next.Day(), 0, 0, 0, 0, location)
-	default:
-		parsed, parseErr := time.ParseInLocation("2006-01-02", strings.TrimSpace(input.From), location)
-		if parseErr != nil {
-			return calendarOutput{}, toolkitmcp.Faultf("from must be today, tomorrow or YYYY-MM-DD")
-		}
-		from = parsed
+	from, err := clock.Day(input.From, location, configNow(cfg))
+	if err != nil {
+		return calendarOutput{}, toolkitmcp.Faultf("from must be today, tomorrow, yesterday or YYYY-MM-DD")
 	}
 	days := input.Days
 	if days == 0 {
