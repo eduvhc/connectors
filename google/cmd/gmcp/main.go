@@ -20,6 +20,8 @@ import (
 
 var version = "dev"
 
+var program = update.Program{Repo: "eduvhc/connectors", TagPrefix: "google/v", Binary: "gmcp"}
+
 var passedEnv = []string{"HOME", "TZ", "GOOGLE_WORKSPACE_CLI_CREDENTIALS_FILE", "GOOGLE_WORKSPACE_CLI_CONFIG_DIR", "SSL_CERT_FILE", "SSL_CERT_DIR"}
 
 const usage = `gmcp: Google Workspace for agents, over the gws CLI.
@@ -33,25 +35,35 @@ Usage:
 `
 
 func main() {
-	_ = update.Prefer(updateConfig(""))
-	version = update.ResolveVersion(version)
-	if err := run(os.Args[1:]); err != nil {
+	os.Exit(update.Run(program, version, func(version string) int {
+		err := run(os.Args[1:], version)
+		var code errExit
+		switch {
+		case err == nil:
+			return 0
+		case errors.As(err, &code):
+			return int(code)
+		}
 		fmt.Fprintln(os.Stderr, "gmcp:", err)
-		os.Exit(1)
-	}
+		return 1
+	}))
 }
 
-func run(args []string) error {
+type errExit int
+
+func (e errExit) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
+
+func run(args []string, version string) error {
 	if len(args) == 0 {
 		fmt.Fprint(os.Stderr, usage)
 		return errors.New("a command is required")
 	}
 	switch args[0] {
 	case "mcp":
-		return serve(args[1:])
+		return serve(args[1:], version)
 	case "update":
-		if code := runUpdate(args[1:]); code != 0 {
-			os.Exit(code)
+		if code := program.Command(version)(context.Background(), args[1:], os.Stdout, os.Stderr); code != 0 {
+			return errExit(code)
 		}
 		return nil
 	case "version", "--version", "-version":
@@ -65,12 +77,11 @@ func run(args []string) error {
 	return fmt.Errorf("unknown command %q", args[0])
 }
 
-func serve(args []string) error {
+func serve(args []string, version string) error {
 	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	httpAddr := flags.String("http", "", "serve Streamable HTTP on this loopback address instead of stdio")
 	gwsPath := flags.String("gws", "", "path to the gws binary (default: GWS_PATH, then PATH)")
-	allowUpdate := flags.Bool("allow-update", false, "expose update_apply and update_rollback (or set GMCP_ALLOW_UPDATE=1)")
-	updateMax := flags.String("update-max", "", "refuse releases above MAJOR or MAJOR.MINOR (or set GMCP_UPDATE_MAX)")
+	updates := update.BindFlags(flags, program)
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -88,9 +99,9 @@ func serve(args []string) error {
 	}
 	defer cleanup()
 
-	server := mcpserver.New(mcpserver.Options{Name: "gmcp", Version: version, ErrorText: mcp.ErrorText})
+	updateConfig := updates.Config(version)
+	server := mcpserver.New(mcpserver.Options{Name: "gmcp", Version: version, ErrorText: mcp.ErrorText, Update: &updateConfig})
 	mcp.Register(server, mcp.New(client.New(path, gwsEnv(credentials)), location))
-	registerUpdate(server, *updateMax, *allowUpdate)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

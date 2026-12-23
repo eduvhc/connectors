@@ -1,22 +1,11 @@
 package mcp
 
 import (
-	"context"
 	"strings"
 	"testing"
 
 	"github.com/eduvhc/connectors/kit/update"
 )
-
-type stubUpdate struct{}
-
-func (stubUpdate) Config() update.Config { return update.Config{Binary: "tms"} }
-
-func (stubUpdate) Check(context.Context) (update.Result, error) { return update.Result{}, nil }
-
-func (stubUpdate) Apply(context.Context) (update.Result, error) { return update.Result{}, nil }
-
-func (stubUpdate) Rollback(context.Context) (update.Result, error) { return update.Result{}, nil }
 
 func toolNames(options Options) string {
 	var names []string
@@ -26,14 +15,23 @@ func toolNames(options Options) string {
 	return strings.Join(names, ",")
 }
 
+func updateConfig(allow string) *update.Config {
+	return &update.Config{Binary: "tms", Getenv: func(name string) string {
+		if name == "TMS_ALLOW_UPDATE" {
+			return allow
+		}
+		return ""
+	}}
+}
+
 func TestUpdateToolsAreOptIn(t *testing.T) {
 	if names := toolNames(Options{}); strings.Contains(names, "update_") {
-		t.Fatalf("no updater must add no update tools: %s", names)
+		t.Fatalf("no update config must add no update tools: %s", names)
 	}
-	if names := toolNames(Options{Update: stubUpdate{}}); !strings.Contains(names, "update_check") || strings.Contains(names, "update_apply") || strings.Contains(names, "update_rollback") {
+	if names := toolNames(Options{Update: updateConfig("")}); !strings.Contains(names, "update_check") || strings.Contains(names, "update_apply") || strings.Contains(names, "update_rollback") {
 		t.Fatalf("default tools = %s", names)
 	}
-	if names := toolNames(Options{Update: stubUpdate{}, AllowUpdate: true}); !strings.Contains(names, "update_check,update_apply,update_rollback") {
+	if names := toolNames(Options{Update: updateConfig("1")}); !strings.Contains(names, "update_check,update_apply,update_rollback") {
 		t.Fatalf("allowed tools = %s", names)
 	}
 }

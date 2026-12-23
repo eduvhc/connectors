@@ -24,18 +24,18 @@ func (a *App) mcpCommand(ctx context.Context, args []string) int {
 	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	fs.SetOutput(a.err)
 	httpAddr := fs.String("http", "", "serve Streamable HTTP on this loopback address")
-	allowUpdate := fs.Bool("allow-update", false, "expose update_apply and update_rollback (or set TMS_ALLOW_UPDATE=1)")
-	updateMax := fs.String("update-max", "", "refuse releases above MAJOR or MAJOR.MINOR (or set TMS_UPDATE_MAX)")
-	if fs.Parse(cliapp.ReorderFlags(args, map[string]bool{"http": true, "update-max": true})) != nil {
+	updates := update.BindFlags(fs, Program)
+	valueFlags := updates.ValueFlags()
+	valueFlags["http"] = true
+	if fs.Parse(cliapp.ReorderFlags(args, valueFlags)) != nil {
 		return 2
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(a.err, "usage: tms mcp [--http ADDR] [--allow-update] [--update-max VERSION]")
+		fmt.Fprintln(a.err, "usage: tms mcp [--http ADDR] "+update.FlagsUsage)
 		return 2
 	}
-	updateConfig := UpdateConfig(a.version)
-	updateConfig.Max = *updateMax
-	server := a.mcpServer(a.updater(updateConfig), update.Allowed(updateConfig, *allowUpdate))
+	updateConfig := updates.Config(a.version)
+	server := a.mcpServer(&updateConfig)
 	var err error
 	if address := strings.TrimSpace(*httpAddr); address != "" {
 		err = server.ServeHTTP(ctx, mcpserver.HTTPOptions{
@@ -53,7 +53,7 @@ func (a *App) mcpCommand(ctx context.Context, args []string) int {
 	return 1
 }
 
-func (a *App) mcpServer(updater update.Service, allowUpdate bool) *mcpserver.Server {
+func (a *App) mcpServer(updates *update.Config) *mcpserver.Server {
 	return servermcp.NewServer(servermcp.Options{
 		Version:       a.version,
 		Config:        client.DefaultConfig,
@@ -62,8 +62,7 @@ func (a *App) mcpServer(updater update.Service, allowUpdate bool) *mcpserver.Ser
 		OpenReadStore: a.openReadStore,
 		SafeError:     servermcp.SafeError,
 		Observe:       observeMCPTool,
-		Update:        updater,
-		AllowUpdate:   allowUpdate,
+		Update:        updates,
 	})
 }
 

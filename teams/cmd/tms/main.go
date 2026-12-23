@@ -10,6 +10,7 @@ import (
 var version = "dev"
 
 func main() {
-	_ = update.Prefer(cli.UpdateConfig(version))
-	os.Exit(cli.Main(cli.ResolveVersion(version), os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(update.Run(cli.Program, version, func(version string) int {
+		return cli.Main(version, os.Args[1:], os.Stdout, os.Stderr)
+	}))
 }
