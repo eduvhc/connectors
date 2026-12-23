@@ -1,4 +1,4 @@
-module github.com/eduvhc/gws-mcp
+module github.com/eduvhc/connectors/google
 
 go 1.27.5
 

@@ -1,0 +1,68 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "*/v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - id: tag
+        run: |
+          connector="${GITHUB_REF_NAME%%/v*}"
+          version="${GITHUB_REF_NAME#"$connector"/v}"
+          echo "connector=$connector" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ -f "$connector/.goreleaser.yaml" ]; then echo "binary=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.tag.outputs.binary == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: ${{ steps.tag.outputs.connector }}/go.mod
+      - if: steps.tag.outputs.binary == 'true'
+        working-directory: ${{ steps.tag.outputs.connector }}
+        env:
+          GOWORK: "off"
+        run: go test ./...
+      - if: steps.tag.outputs.binary == 'true'
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          workdir: ${{ steps.tag.outputs.connector }}
+          args: release --clean --skip=publish,validate,announce
+        env:
+          GOWORK: "off"
+          GORELEASER_CURRENT_TAG: v${{ steps.tag.outputs.version }}
+      - if: steps.tag.outputs.binary == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CONNECTOR: ${{ steps.tag.outputs.connector }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          previous="$(git tag --list "$CONNECTOR/v*" --sort=-version:refname | grep -vx "$GITHUB_REF_NAME" | head -1)"
+          range="${previous:+$previous..}$GITHUB_REF_NAME"
+          git log --no-merges --format='- %s' "$range" -- "$CONNECTOR" kit > notes.md
+          gh release create "$GITHUB_REF_NAME" --title "$CONNECTOR $VERSION" --notes-file notes.md \
+            "$CONNECTOR"/dist/*.tar.gz "$CONNECTOR"/dist/*_checksums.txt
+      - if: steps.tag.outputs.binary == 'true' && hashFiles(format('{0}/dist/homebrew/Casks/*.rb', steps.tag.outputs.connector)) != ''
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+          CONNECTOR: ${{ steps.tag.outputs.connector }}
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then echo "::warning::HOMEBREW_TAP_GITHUB_TOKEN is not set; the cask was not published"; exit 0; fi
+          git clone -q "https://x-access-token:${TAP_TOKEN}@github.com/eduvhc/homebrew-tap.git" tap
+          mkdir -p tap/Casks
+          cp "$CONNECTOR"/dist/homebrew/Casks/*.rb tap/Casks/
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks
+          git diff --cached --quiet || { git commit -q -m "Update $(ls Casks/*.rb | xargs -n1 basename | tr '\n' ' ')from $GITHUB_REF_NAME"; git push -q; }

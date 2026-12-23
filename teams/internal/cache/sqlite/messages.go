@@ -5,11 +5,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eduvhc/tms/internal/app"
-	teams "github.com/eduvhc/tms/teams"
+	"github.com/eduvhc/connectors/teams/client"
+	"github.com/eduvhc/connectors/teams/internal/app"
 )
 
-func (s *Store) UpsertMessages(ctx context.Context, conversationID string, messages []teams.Message) error {
+func (s *Store) UpsertMessages(ctx context.Context, conversationID string, messages []client.Message) error {
 	if len(messages) == 0 {
 		return nil
 	}
@@ -48,7 +48,7 @@ func (s *Store) UpsertMessages(ctx context.Context, conversationID string, messa
 	return tx.Commit()
 }
 
-func (s *Store) Messages(ctx context.Context, query app.MessageQuery) ([]teams.Message, error) {
+func (s *Store) Messages(ctx context.Context, query app.MessageQuery) ([]client.Message, error) {
 	limit := query.Limit
 	if limit <= 0 {
 		limit = defaultQueryLimit
@@ -79,9 +79,9 @@ func (s *Store) Messages(ctx context.Context, query app.MessageQuery) ([]teams.M
 		return nil, err
 	}
 	defer rows.Close()
-	messages := make([]teams.Message, 0)
+	messages := make([]client.Message, 0)
 	for rows.Next() {
-		var message teams.Message
+		var message client.Message
 		if err := rows.Scan(&message.ID, &message.ConversationID, &message.RootMessageID,
 			&message.Sender, &message.SenderName, &message.Time, &message.Content, &message.Text,
 			&message.ContentType, &message.MessageType, &message.SequenceID); err != nil {

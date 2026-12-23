@@ -5,74 +5,74 @@ import (
 	"slices"
 	"strings"
 
-	teams "github.com/eduvhc/tms/teams"
+	"github.com/eduvhc/connectors/teams/client"
 )
 
 type fakeSource struct {
-	chats              []teams.Conversation
+	chats              []client.Conversation
 	chatsErr           error
-	conversations      []teams.Conversation
+	conversations      []client.Conversation
 	conversationsErr   error
-	messages           map[string]teams.MessageResult
+	messages           map[string]client.MessageResult
 	messageErrors      map[string]error
-	people             []teams.Person
-	person             teams.Person
+	people             []client.Person
+	person             client.Person
 	resolveErr         error
 	chatLimit          int
 	conversationLimit  int
 	chatCalls          int
 	conversationCalls  int
 	queryConversations []string
-	queryCalls         []teams.MessageQuery
+	queryCalls         []client.MessageQuery
 	peopleCalls        int
 	lastPeopleQuery    string
 	resolveCalls       int
 	lastResolveQuery   string
 }
 
-func (s *fakeSource) Chats(_ context.Context, limit int) ([]teams.Conversation, error) {
+func (s *fakeSource) Chats(_ context.Context, limit int) ([]client.Conversation, error) {
 	s.chatCalls++
 	s.chatLimit = limit
 	return s.chats, s.chatsErr
 }
 
-func (s *fakeSource) Conversations(_ context.Context, limit int) ([]teams.Conversation, error) {
+func (s *fakeSource) Conversations(_ context.Context, limit int) ([]client.Conversation, error) {
 	s.conversationCalls++
 	s.conversationLimit = limit
 	return s.conversations, s.conversationsErr
 }
 
-func (s *fakeSource) QueryMessages(_ context.Context, conversationID string, query teams.MessageQuery) (teams.MessageResult, error) {
+func (s *fakeSource) QueryMessages(_ context.Context, conversationID string, query client.MessageQuery) (client.MessageResult, error) {
 	s.queryConversations = append(s.queryConversations, conversationID)
 	s.queryCalls = append(s.queryCalls, query)
 	if err := s.messageErrors[conversationID]; err != nil {
-		return teams.MessageResult{}, err
+		return client.MessageResult{}, err
 	}
 	if result, ok := s.messages[conversationID]; ok {
 		return result, nil
 	}
-	return teams.MessageResult{}, nil
+	return client.MessageResult{}, nil
 }
 
-func (s *fakeSource) SearchPeople(_ context.Context, query string) ([]teams.Person, error) {
+func (s *fakeSource) SearchPeople(_ context.Context, query string) ([]client.Person, error) {
 	s.peopleCalls++
 	s.lastPeopleQuery = query
 	return s.people, nil
 }
 
-func (s *fakeSource) ResolvePerson(_ context.Context, query string) (teams.Person, error) {
+func (s *fakeSource) ResolvePerson(_ context.Context, query string) (client.Person, error) {
 	s.resolveCalls++
 	s.lastResolveQuery = query
 	if s.resolveErr != nil {
-		return teams.Person{}, s.resolveErr
+		return client.Person{}, s.resolveErr
 	}
 	return s.person, nil
 }
 
 type fakeStore struct {
-	conversations      map[string]teams.Conversation
-	messages           map[string]teams.Message
-	people             map[string]teams.Person
+	conversations      map[string]client.Conversation
+	messages           map[string]client.Message
+	people             map[string]client.Person
 	syncStates         map[string]SyncState
 	conversationQuery  ConversationQuery
 	conversationCalls  int
@@ -93,29 +93,29 @@ var _ Store = (*fakeStore)(nil)
 
 func newFakeStore() *fakeStore {
 	return &fakeStore{
-		conversations: map[string]teams.Conversation{},
-		messages:      map[string]teams.Message{},
-		people:        map[string]teams.Person{},
+		conversations: map[string]client.Conversation{},
+		messages:      map[string]client.Message{},
+		people:        map[string]client.Person{},
 		syncStates:    map[string]SyncState{},
 	}
 }
 
 func (s *fakeStore) ensure() {
 	if s.conversations == nil {
-		s.conversations = map[string]teams.Conversation{}
+		s.conversations = map[string]client.Conversation{}
 	}
 	if s.messages == nil {
-		s.messages = map[string]teams.Message{}
+		s.messages = map[string]client.Message{}
 	}
 	if s.people == nil {
-		s.people = map[string]teams.Person{}
+		s.people = map[string]client.Person{}
 	}
 	if s.syncStates == nil {
 		s.syncStates = map[string]SyncState{}
 	}
 }
 
-func (s *fakeStore) UpsertConversations(_ context.Context, conversations []teams.Conversation) error {
+func (s *fakeStore) UpsertConversations(_ context.Context, conversations []client.Conversation) error {
 	s.ensure()
 	for _, conversation := range conversations {
 		s.conversations[conversation.ID] = conversation
@@ -123,18 +123,18 @@ func (s *fakeStore) UpsertConversations(_ context.Context, conversations []teams
 	return nil
 }
 
-func (s *fakeStore) Conversations(_ context.Context, query ConversationQuery) ([]teams.Conversation, error) {
+func (s *fakeStore) Conversations(_ context.Context, query ConversationQuery) ([]client.Conversation, error) {
 	s.conversationCalls++
 	s.conversationQuery = query
 	s.ensure()
-	items := make([]teams.Conversation, 0, len(s.conversations))
+	items := make([]client.Conversation, 0, len(s.conversations))
 	for _, conversation := range s.conversations {
 		if query.Kind != "" && conversation.Kind != query.Kind {
 			continue
 		}
 		items = append(items, conversation)
 	}
-	slices.SortFunc(items, func(a, b teams.Conversation) int {
+	slices.SortFunc(items, func(a, b client.Conversation) int {
 		left, right := "", ""
 		if a.LastMessage != nil {
 			left = a.LastMessage.Time
@@ -156,7 +156,7 @@ func (s *fakeStore) Conversations(_ context.Context, query ConversationQuery) ([
 	return items, nil
 }
 
-func (s *fakeStore) UpsertMessages(_ context.Context, conversationID string, messages []teams.Message) error {
+func (s *fakeStore) UpsertMessages(_ context.Context, conversationID string, messages []client.Message) error {
 	s.ensure()
 	s.upsertMessageCount += len(messages)
 	for _, message := range messages {
@@ -168,11 +168,11 @@ func (s *fakeStore) UpsertMessages(_ context.Context, conversationID string, mes
 	return nil
 }
 
-func (s *fakeStore) Messages(_ context.Context, query MessageQuery) ([]teams.Message, error) {
+func (s *fakeStore) Messages(_ context.Context, query MessageQuery) ([]client.Message, error) {
 	s.messageCalls++
 	s.messageQuery = query
 	s.ensure()
-	items := make([]teams.Message, 0, len(s.messages))
+	items := make([]client.Message, 0, len(s.messages))
 	for _, message := range s.messages {
 		if query.ConversationID != "" && message.ConversationID != query.ConversationID {
 			continue
@@ -185,7 +185,7 @@ func (s *fakeStore) Messages(_ context.Context, query MessageQuery) ([]teams.Mes
 		}
 		items = append(items, message)
 	}
-	slices.SortFunc(items, func(a, b teams.Message) int {
+	slices.SortFunc(items, func(a, b client.Message) int {
 		if a.Time != b.Time {
 			return strings.Compare(a.Time, b.Time)
 		}
@@ -197,7 +197,7 @@ func (s *fakeStore) Messages(_ context.Context, query MessageQuery) ([]teams.Mes
 	return items, nil
 }
 
-func (s *fakeStore) UpsertPeople(_ context.Context, people []teams.Person) error {
+func (s *fakeStore) UpsertPeople(_ context.Context, people []client.Person) error {
 	s.ensure()
 	s.upsertPeopleCount += len(people)
 	for _, person := range people {
@@ -222,12 +222,12 @@ func (s *fakeStore) UpsertPeople(_ context.Context, people []teams.Person) error
 	return nil
 }
 
-func (s *fakeStore) People(_ context.Context, query string) ([]teams.Person, error) {
+func (s *fakeStore) People(_ context.Context, query string) ([]client.Person, error) {
 	s.peopleCalls++
 	s.lastPeopleQuery = query
 	s.ensure()
 	lowered := strings.ToLower(query)
-	items := make([]teams.Person, 0)
+	items := make([]client.Person, 0)
 	for _, person := range s.people {
 		match := false
 		switch {
@@ -240,7 +240,7 @@ func (s *fakeStore) People(_ context.Context, query string) ([]teams.Person, err
 			items = append(items, person)
 		}
 	}
-	slices.SortFunc(items, func(a, b teams.Person) int {
+	slices.SortFunc(items, func(a, b client.Person) int {
 		left := strings.ToLower(a.Name + "\x00" + a.Email)
 		right := strings.ToLower(b.Name + "\x00" + b.Email)
 		if left != right {
@@ -276,9 +276,9 @@ func (s *fakeStore) Clear(_ context.Context, conversationID string) error {
 	s.clearConversation = conversationID
 	s.ensure()
 	if conversationID == "" {
-		s.conversations = map[string]teams.Conversation{}
-		s.messages = map[string]teams.Message{}
-		s.people = map[string]teams.Person{}
+		s.conversations = map[string]client.Conversation{}
+		s.messages = map[string]client.Message{}
+		s.people = map[string]client.Person{}
 		s.syncStates = map[string]SyncState{}
 		return nil
 	}

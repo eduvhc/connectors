@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	teams "github.com/eduvhc/tms/teams"
+	"github.com/eduvhc/connectors/teams/client"
 )
 
 const (
@@ -24,14 +24,14 @@ func NewService(source Source, store Store) *Service {
 	return &Service{source: source, store: store, now: time.Now}
 }
 
-func (s *Service) Chats(ctx context.Context, limit int, options ReadOptions) ([]teams.Conversation, error) {
+func (s *Service) Chats(ctx context.Context, limit int, options ReadOptions) ([]client.Conversation, error) {
 	if options.Cached {
-		return s.store.Conversations(ctx, ConversationQuery{Kind: teams.ConversationKindChat, Limit: limit})
+		return s.store.Conversations(ctx, ConversationQuery{Kind: client.ConversationKindChat, Limit: limit})
 	}
 	return s.source.Chats(ctx, limit)
 }
 
-func (s *Service) Messages(ctx context.Context, conversationID string, query teams.MessageQuery, options ReadOptions) (teams.MessageResult, error) {
+func (s *Service) Messages(ctx context.Context, conversationID string, query client.MessageQuery, options ReadOptions) (client.MessageResult, error) {
 	if options.Cached {
 		messages, err := s.store.Messages(ctx, MessageQuery{
 			ConversationID: conversationID,
@@ -40,14 +40,14 @@ func (s *Service) Messages(ctx context.Context, conversationID string, query tea
 			Limit:          query.Limit,
 		})
 		if err != nil {
-			return teams.MessageResult{}, err
+			return client.MessageResult{}, err
 		}
-		return teams.MessageResult{Messages: messages}, nil
+		return client.MessageResult{Messages: messages}, nil
 	}
 	return s.source.QueryMessages(ctx, conversationID, query)
 }
 
-func (s *Service) People(ctx context.Context, query string, options ReadOptions) ([]teams.Person, error) {
+func (s *Service) People(ctx context.Context, query string, options ReadOptions) ([]client.Person, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return nil, errors.New("people query is required")
@@ -58,20 +58,20 @@ func (s *Service) People(ctx context.Context, query string, options ReadOptions)
 	return s.source.SearchPeople(ctx, query)
 }
 
-func (s *Service) ResolvePerson(ctx context.Context, query string, options ReadOptions) (teams.Person, error) {
+func (s *Service) ResolvePerson(ctx context.Context, query string, options ReadOptions) (client.Person, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
-		return teams.Person{}, errors.New("people query is required")
+		return client.Person{}, errors.New("people query is required")
 	}
 	if options.Cached {
 		if strings.HasPrefix(query, "8:") {
-			return teams.Person{MRI: query}, nil
+			return client.Person{MRI: query}, nil
 		}
 		candidates, err := s.store.People(ctx, query)
 		if err != nil {
-			return teams.Person{}, err
+			return client.Person{}, err
 		}
-		return teams.MatchPerson(query, candidates)
+		return client.MatchPerson(query, candidates)
 	}
 	return s.source.ResolvePerson(ctx, query)
 }

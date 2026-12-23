@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/eduvhc/tms/internal/app"
-	teams "github.com/eduvhc/tms/teams"
+	"github.com/eduvhc/connectors/teams/client"
+	"github.com/eduvhc/connectors/teams/internal/app"
 )
 
-func (s *Store) UpsertConversations(ctx context.Context, conversations []teams.Conversation) error {
+func (s *Store) UpsertConversations(ctx context.Context, conversations []client.Conversation) error {
 	if len(conversations) == 0 {
 		return nil
 	}
@@ -27,7 +27,7 @@ func (s *Store) UpsertConversations(ctx context.Context, conversations []teams.C
 		if err != nil {
 			return err
 		}
-		var preview teams.MessagePreview
+		var preview client.MessagePreview
 		if conversation.LastMessage != nil {
 			preview = *conversation.LastMessage
 		}
@@ -56,7 +56,7 @@ func (s *Store) UpsertConversations(ctx context.Context, conversations []teams.C
 	return tx.Commit()
 }
 
-func (s *Store) Conversations(ctx context.Context, query app.ConversationQuery) ([]teams.Conversation, error) {
+func (s *Store) Conversations(ctx context.Context, query app.ConversationQuery) ([]client.Conversation, error) {
 	limit := query.Limit
 	if limit <= 0 {
 		limit = defaultQueryLimit
@@ -77,11 +77,11 @@ func (s *Store) Conversations(ctx context.Context, query app.ConversationQuery) 
 		return nil, err
 	}
 	defer rows.Close()
-	conversations := make([]teams.Conversation, 0)
+	conversations := make([]client.Conversation, 0)
 	for rows.Next() {
-		var item teams.Conversation
+		var item client.Conversation
 		var members string
-		var preview teams.MessagePreview
+		var preview client.MessagePreview
 		if err := rows.Scan(&item.ID, &item.Kind, &item.Topic, &item.ThreadType, &members,
 			&preview.ID, &preview.Sender, &preview.SenderName, &preview.Text,
 			&preview.Content, &preview.Time, &preview.MessageType); err != nil {

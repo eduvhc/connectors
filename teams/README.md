@@ -27,10 +27,10 @@ brew install --cask eduvhc/tap/tms
 Or with Go:
 
 ```bash
-go install github.com/eduvhc/tms/cmd/tms@latest
+go install github.com/eduvhc/connectors/teams/cmd/tms@latest
 ```
 
-Prebuilt archives for macOS and Linux (amd64/arm64) are attached to each [GitHub release](https://github.com/eduvhc/tms/releases). Or run from a checkout:
+Prebuilt archives for macOS and Linux (amd64/arm64) are attached to each [GitHub release](https://github.com/eduvhc/connectors/releases) tagged `teams/v*`. Or run from a checkout:
 
 ```bash
 go run ./cmd/tms login
@@ -146,28 +146,28 @@ Agent instructions live in [`skills/tms/SKILL.md`](skills/tms/SKILL.md). They co
 ## Go SDK
 
 ```go
-import teams "github.com/eduvhc/tms/teams"
+import "github.com/eduvhc/connectors/teams/client"
 
-client := teams.NewClient(teams.DefaultConfig())
-chats, err := client.Chats(ctx, 20)
-messages, err := client.Messages(ctx, chats[0].ID, teams.MessageOptions{Limit: 30})
-channels, err := client.Channels(ctx)
+teams := client.NewClient(client.DefaultConfig())
+chats, err := teams.Chats(ctx, 20)
+messages, err := teams.Messages(ctx, chats[0].ID, client.MessageOptions{Limit: 30})
+channels, err := teams.Channels(ctx)
 now := time.Now()
-events, err := client.Calendar(ctx, teams.CalendarOptions{From: now, Until: now.AddDate(0, 0, 7)})
+events, err := teams.Calendar(ctx, client.CalendarOptions{From: now, Until: now.AddDate(0, 0, 7)})
 ```
 
 Presence is a small layer over the same session:
 
 ```go
-session := client.NewPresenceSession("my-device-id")
-state := teams.PresenceState{
-	Availability: teams.PresenceAvailable,
-	Activity:     teams.ActivityAvailable,
+session := teams.NewPresenceSession("my-device-id")
+state := client.PresenceState{
+	Availability: client.PresenceAvailable,
+	Activity:     client.ActivityAvailable,
 }
 if err := session.Heartbeat(ctx, state); err != nil {
 	return err
 }
-current, err := client.Presence(ctx)
+current, err := teams.Presence(ctx)
 ```
 
 `Heartbeat` registers a device endpoint and reports it active; call it on the service tick (about every 30 seconds) to hold the status. `PresenceController` with a `PresencePolicy` separates scheduling policy from transport. `StaticPresencePolicy` is included for a fixed status.
@@ -223,32 +223,32 @@ It emits HTTP spans plus `tms.client.requests` and `tms.client.request.duration`
 
 | Path | Layer |
 | --- | --- |
-| `teams/identity.go`, `teams/defaults.go`, `teams/config.go` | Profile and configuration |
-| `teams/session.go`, `teams/auth.go`, `teams/transport.go`, `teams/token_store.go` | Kernel: session, auth, HTTP transport, token store |
-| `teams/login.go` | Device-code onboarding |
-| `teams/chat.go`, `teams/graph.go`, `teams/people.go` | Teams chat, Microsoft Graph and people adapters |
-| `teams/presence_types.go`, `teams/presence.go`, `teams/presence_controller.go` | Presence types, transport and policy controller |
-| `teams/client.go`, `teams/models.go` | Public SDK and models |
-| `teams/telemetry.go` | OpenTelemetry layer |
+| `client/identity.go`, `client/defaults.go`, `client/config.go` | Profile and configuration |
+| `client/session.go`, `client/auth.go`, `client/transport.go`, `client/token_store.go` | Kernel: session, auth, HTTP transport, token store |
+| `client/login.go` | Device-code onboarding |
+| `client/chat.go`, `client/graph.go`, `client/people.go` | Teams chat, Microsoft Graph and people adapters |
+| `client/presence_types.go`, `client/presence.go`, `client/presence_controller.go` | Presence types, transport and policy controller |
+| `client/client.go`, `client/models.go` | Public SDK and models |
+| `client/telemetry.go` | OpenTelemetry layer |
 | `internal/app/` | Kernel use cases and ports (`Source`, `Store`): sync, cached reads, people resolution, cache status/clear |
 | `internal/cache/sqlite/` | SQLite adapter behind `app.Store`, versioned migrations and WAL |
 | `internal/update/` | Self-update kernel: release lookup, checksum/archive verification, atomic replacement and install-method detection |
-| `internal/mcp/` | MCP tool adapter: typed read-only tools, compact results, limits and safe errors over `internal/app` and `teams` |
-| `internal/cli/` | Presentation adapter: command app, one file per command; `App` accepts writers, source, store and updater |
+| `mcp/` | MCP tool adapter: typed read-only tools, compact results, limits and safe errors over `internal/app` and `client` |
+| `cli/` | Presentation adapter: command app, one file per command; `App` accepts writers, source, store and updater |
 | `cmd/tms/main.go` | Tiny entry point that calls `cli.Main` |
 
-Dependencies point inward: `teams` owns Microsoft endpoints and never imports cache, update or CLI code; `internal/app` defines the `Source` and `Store` ports it consumes; `internal/cache/sqlite` implements `Store`; `internal/update` defines its own `Source` and `Installer` ports with GitHub and filesystem adapters; `internal/cli` wires the real adapters and renders results. Tests replace the ports with fakes.
+Dependencies point inward: `client` owns Microsoft endpoints and never imports cache, update or CLI code; `internal/app` defines the `Source` and `Store` ports it consumes; `internal/cache/sqlite` implements `Store`; `internal/update` defines its own `Source` and `Installer` ports with GitHub and filesystem adapters; `cli` wires the real adapters and renders results. Tests replace the ports with fakes.
 
 Team content operations are fixed GET calls; presence adds typed heartbeat and preferred-status calls. People lookup uses Microsoft Graph `/users`; `--from` filters messages on the canonical sender MRI. There is no generic request method and no send, edit, delete, react or mark-read operation.
 
 ## Releasing
 
 ```bash
-git tag -a v0.7.0 -m "v0.7.0"
-git push origin v0.7.0
+git tag -a teams/v0.9.0 -m "teams v0.9.0"
+git push origin teams/v0.9.0
 ```
 
-A tag runs tests and GoReleaser through [`.github/workflows/release.yml`](.github/workflows/release.yml), publishing archives, checksums, notes and the Homebrew cask. `tms --version` reports the tagged version.
+A `teams/v*` tag runs tests and GoReleaser through the repository's [release workflow](../.github/workflows/release.yml), publishing archives, checksums, notes and the Homebrew cask. `tms update` looks only at `teams/v*` releases. `tms --version` reports the tagged version.
 
 ## Development
 
@@ -257,4 +257,4 @@ go test ./...
 go vet ./...
 ```
 
-The public SDK is the `teams` package (`github.com/eduvhc/tms/teams`), use cases and ports live in `internal/app`, storage is an adapter in `internal/cache/sqlite`, self-update lives in `internal/update` behind `Source` and `Installer` ports, the MCP tools are in `internal/mcp`, and the command app is `internal/cli` behind a small `Backend` interface with `cmd/tms/main.go` as the tiny entry point. CLI helpers and the MCP server plumbing come from [`github.com/eduvhc/toolkit`](https://github.com/eduvhc/toolkit). API endpoint notes are in [`docs/upstream-api.md`](docs/upstream-api.md). This is an unofficial project, not affiliated with Microsoft; use it only with accounts you are authorized to use and in line with your organization's policies.
+The public SDK is the `client` package (`github.com/eduvhc/connectors/teams/client`), use cases and ports live in `internal/app`, storage is an adapter in `internal/cache/sqlite`, self-update lives in `internal/update` behind `Source` and `Installer` ports, the MCP tools are in `mcp`, and the command app is `cli` behind a small `Backend` interface with `cmd/tms/main.go` as the tiny entry point. CLI helpers and the MCP server plumbing come from [`kit`](../kit). API endpoint notes are in [`docs/upstream-api.md`](docs/upstream-api.md). This is an unofficial project, not affiliated with Microsoft; use it only with accounts you are authorized to use and in line with your organization's policies.

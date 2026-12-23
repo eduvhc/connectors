@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
-	teams "github.com/eduvhc/tms/teams"
+	"github.com/eduvhc/connectors/teams/client"
 )
 
-func (s *Store) UpsertPeople(ctx context.Context, people []teams.Person) error {
+func (s *Store) UpsertPeople(ctx context.Context, people []client.Person) error {
 	if len(people) == 0 {
 		return nil
 	}
@@ -40,7 +40,7 @@ func (s *Store) UpsertPeople(ctx context.Context, people []teams.Person) error {
 	return tx.Commit()
 }
 
-func (s *Store) People(ctx context.Context, query string) ([]teams.Person, error) {
+func (s *Store) People(ctx context.Context, query string) ([]client.Person, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return nil, nil
@@ -61,9 +61,9 @@ func (s *Store) People(ctx context.Context, query string) ([]teams.Person, error
 		return nil, err
 	}
 	defer rows.Close()
-	people := make([]teams.Person, 0)
+	people := make([]client.Person, 0)
 	for rows.Next() {
-		var person teams.Person
+		var person client.Person
 		if err := rows.Scan(&person.MRI, &person.Name, &person.Email, &person.JobTitle, &person.Department); err != nil {
 			return nil, err
 		}

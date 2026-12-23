@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eduvhc/tms/internal/app"
-	teams "github.com/eduvhc/tms/teams"
+	"github.com/eduvhc/connectors/teams/client"
+	"github.com/eduvhc/connectors/teams/internal/app"
 )
 
 func openTestStore(t *testing.T) (*Store, string) {
@@ -46,7 +46,7 @@ func TestOpenPermissionsAndMigrations(t *testing.T) {
 	if version != migrations[len(migrations)-1].version {
 		t.Fatalf("schema version = %d, want %d", version, migrations[len(migrations)-1].version)
 	}
-	if err := store.UpsertConversations(context.Background(), []teams.Conversation{{ID: "19:a@thread.v2", Kind: teams.ConversationKindChat, Topic: "Persisted"}}); err != nil {
+	if err := store.UpsertConversations(context.Background(), []client.Conversation{{ID: "19:a@thread.v2", Kind: client.ConversationKindChat, Topic: "Persisted"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {
@@ -101,19 +101,19 @@ func TestOpenPathWithSpecialCharacters(t *testing.T) {
 func TestConversationsUpsertQueryAndUpdate(t *testing.T) {
 	store, path := openTestStore(t)
 	ctx := context.Background()
-	first := teams.Conversation{
+	first := client.Conversation{
 		ID:         "19:chat@thread.v2",
-		Kind:       teams.ConversationKindChat,
+		Kind:       client.ConversationKindChat,
 		Topic:      "Alpha",
 		ThreadType: "chat",
 		Members:    []string{"Ana", "Bo"},
-		LastMessage: &teams.MessagePreview{
+		LastMessage: &client.MessagePreview{
 			ID: "m2", Sender: "8:orgid:a", SenderName: "Ana", Text: "hello", Content: "<p>hello</p>",
 			MessageType: "Text", Time: "2026-01-02T10:00:00Z",
 		},
 	}
-	second := teams.Conversation{ID: "19:channel@thread.tacv2", Kind: teams.ConversationKindChannel, Topic: "General"}
-	if err := store.UpsertConversations(ctx, []teams.Conversation{first, second}); err != nil {
+	second := client.Conversation{ID: "19:channel@thread.tacv2", Kind: client.ConversationKindChannel, Topic: "General"}
+	if err := store.UpsertConversations(ctx, []client.Conversation{first, second}); err != nil {
 		t.Fatal(err)
 	}
 	all, err := store.Conversations(ctx, app.ConversationQuery{})
@@ -132,11 +132,11 @@ func TestConversationsUpsertQueryAndUpdate(t *testing.T) {
 	if all[1].LastMessage != nil {
 		t.Fatalf("expected nil last message, got %+v", all[1].LastMessage)
 	}
-	chats, err := store.Conversations(ctx, app.ConversationQuery{Kind: teams.ConversationKindChat})
+	chats, err := store.Conversations(ctx, app.ConversationQuery{Kind: client.ConversationKindChat})
 	if err != nil || len(chats) != 1 || chats[0].ID != first.ID {
 		t.Fatalf("filtered chats = %+v err = %v", chats, err)
 	}
-	channels, err := store.Conversations(ctx, app.ConversationQuery{Kind: teams.ConversationKindChannel})
+	channels, err := store.Conversations(ctx, app.ConversationQuery{Kind: client.ConversationKindChannel})
 	if err != nil || len(channels) != 1 || channels[0].ID != second.ID {
 		t.Fatalf("filtered channels = %+v err = %v", channels, err)
 	}
@@ -146,8 +146,8 @@ func TestConversationsUpsertQueryAndUpdate(t *testing.T) {
 	}
 	updated := second
 	updated.Topic = "General renamed"
-	updated.LastMessage = &teams.MessagePreview{ID: "m3", Text: "newer", Time: "2026-01-03T10:00:00Z"}
-	if err := store.UpsertConversations(ctx, []teams.Conversation{updated}); err != nil {
+	updated.LastMessage = &client.MessagePreview{ID: "m3", Text: "newer", Time: "2026-01-03T10:00:00Z"}
+	if err := store.UpsertConversations(ctx, []client.Conversation{updated}); err != nil {
 		t.Fatal(err)
 	}
 	all, err = store.Conversations(ctx, app.ConversationQuery{})
@@ -169,7 +169,7 @@ func TestConversationsUpsertQueryAndUpdate(t *testing.T) {
 func TestMessagesUpsertFilterAndOrder(t *testing.T) {
 	store, _ := openTestStore(t)
 	ctx := context.Background()
-	conv1Messages := []teams.Message{
+	conv1Messages := []client.Message{
 		{ID: "m1", Sender: "8:orgid:a", SenderName: "Ana", Text: "one", Time: "2026-01-01T10:00:00Z", ContentType: "text/html"},
 		{ID: "m2", Sender: "8:orgid:b", SenderName: "Bo", Text: "two", Time: "2026-01-01T11:00:00Z"},
 		{ID: "m3", Sender: "8:orgid:a", SenderName: "Ana", Text: "three", Time: "2026-01-01T12:00:00Z", RootMessageID: "root1"},
@@ -178,7 +178,7 @@ func TestMessagesUpsertFilterAndOrder(t *testing.T) {
 	if err := store.UpsertMessages(ctx, "conv1", conv1Messages); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.UpsertMessages(ctx, "conv2", []teams.Message{
+	if err := store.UpsertMessages(ctx, "conv2", []client.Message{
 		{ID: "m4", ConversationID: "conv2", Sender: "8:orgid:a", SenderName: "Ana", Text: "other", Time: "2026-01-02T10:00:00Z"},
 	}); err != nil {
 		t.Fatal(err)
@@ -212,7 +212,7 @@ func TestMessagesUpsertFilterAndOrder(t *testing.T) {
 	edit := conv1Messages[0]
 	edit.Text = "edited"
 	edit.SequenceID = "seq-1"
-	if err := store.UpsertMessages(ctx, "conv1", []teams.Message{edit}); err != nil {
+	if err := store.UpsertMessages(ctx, "conv1", []client.Message{edit}); err != nil {
 		t.Fatal(err)
 	}
 	updated, err := store.Messages(ctx, app.MessageQuery{ConversationID: "conv1", Limit: 1})
@@ -235,7 +235,7 @@ func TestMessagesUpsertFilterAndOrder(t *testing.T) {
 func TestPeopleUpsertQueryAndMerge(t *testing.T) {
 	store, _ := openTestStore(t)
 	ctx := context.Background()
-	if err := store.UpsertPeople(ctx, []teams.Person{
+	if err := store.UpsertPeople(ctx, []client.Person{
 		{MRI: "8:orgid:2", Name: "Rui Silva", Email: "rui.silva@example.com"},
 		{MRI: "8:orgid:1", Name: "Rui Gaspar", Email: "rui.gaspar@example.com", JobTitle: "Engineer", Department: "Platform"},
 		{MRI: "", Name: "Ignored"},
@@ -270,7 +270,7 @@ func TestPeopleUpsertQueryAndMerge(t *testing.T) {
 	if err != nil || len(people) != 0 {
 		t.Fatalf("empty query = %+v err = %v", people, err)
 	}
-	if err := store.UpsertPeople(ctx, []teams.Person{{MRI: "8:orgid:1"}}); err != nil {
+	if err := store.UpsertPeople(ctx, []client.Person{{MRI: "8:orgid:1"}}); err != nil {
 		t.Fatal(err)
 	}
 	person, err = store.People(ctx, "8:orgid:1")
@@ -310,19 +310,19 @@ func TestSyncStateSaveAndRead(t *testing.T) {
 func TestStatusAndClear(t *testing.T) {
 	store, _ := openTestStore(t)
 	ctx := context.Background()
-	if err := store.UpsertConversations(ctx, []teams.Conversation{
-		{ID: "conv1", Kind: teams.ConversationKindChat, Topic: "One"},
-		{ID: "conv2", Kind: teams.ConversationKindChat, Topic: "Two"},
+	if err := store.UpsertConversations(ctx, []client.Conversation{
+		{ID: "conv1", Kind: client.ConversationKindChat, Topic: "One"},
+		{ID: "conv2", Kind: client.ConversationKindChat, Topic: "Two"},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.UpsertMessages(ctx, "conv1", []teams.Message{{ID: "m1", Sender: "8:orgid:a", Text: "one", Time: "2026-01-01T10:00:00Z"}}); err != nil {
+	if err := store.UpsertMessages(ctx, "conv1", []client.Message{{ID: "m1", Sender: "8:orgid:a", Text: "one", Time: "2026-01-01T10:00:00Z"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.UpsertMessages(ctx, "conv2", []teams.Message{{ID: "m2", Sender: "8:orgid:b", Text: "two", Time: "2026-01-01T11:00:00Z"}}); err != nil {
+	if err := store.UpsertMessages(ctx, "conv2", []client.Message{{ID: "m2", Sender: "8:orgid:b", Text: "two", Time: "2026-01-01T11:00:00Z"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.UpsertPeople(ctx, []teams.Person{{MRI: "8:orgid:a", Name: "Ana"}, {MRI: "8:orgid:b", Name: "Bo"}}); err != nil {
+	if err := store.UpsertPeople(ctx, []client.Person{{MRI: "8:orgid:a", Name: "Ana"}, {MRI: "8:orgid:b", Name: "Bo"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.SaveSyncState(ctx, app.SyncState{ConversationID: "conv1", NewestMessageID: "m1"}); err != nil {
@@ -365,7 +365,7 @@ func TestStatusAndClear(t *testing.T) {
 	if people, err := store.People(ctx, "8:orgid:a"); err != nil || len(people) != 0 {
 		t.Fatalf("people after clear = %+v err = %v", people, err)
 	}
-	if err := store.UpsertMessages(ctx, "conv3", []teams.Message{{ID: "m3", Text: "after clear", Time: "2026-01-03T10:00:00Z"}}); err != nil {
+	if err := store.UpsertMessages(ctx, "conv3", []client.Message{{ID: "m3", Text: "after clear", Time: "2026-01-03T10:00:00Z"}}); err != nil {
 		t.Fatalf("store should remain usable: %v", err)
 	}
 	if _, err := os.Stat(store.path); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -376,7 +376,7 @@ func TestStatusAndClear(t *testing.T) {
 func TestOpenReadOnly(t *testing.T) {
 	store, path := openTestStore(t)
 	ctx := context.Background()
-	if err := store.UpsertConversations(ctx, []teams.Conversation{{ID: "conv1", Kind: teams.ConversationKindChat, Topic: "Read only"}}); err != nil {
+	if err := store.UpsertConversations(ctx, []client.Conversation{{ID: "conv1", Kind: client.ConversationKindChat, Topic: "Read only"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {
@@ -391,7 +391,7 @@ func TestOpenReadOnly(t *testing.T) {
 	if err != nil || len(conversations) != 1 || conversations[0].Topic != "Read only" {
 		t.Fatalf("read only conversations = %+v err=%v", conversations, err)
 	}
-	if err := readOnly.UpsertConversations(ctx, []teams.Conversation{{ID: "conv2", Kind: teams.ConversationKindChat}}); err == nil {
+	if err := readOnly.UpsertConversations(ctx, []client.Conversation{{ID: "conv2", Kind: client.ConversationKindChat}}); err == nil {
 		t.Fatal("read only upsert should fail")
 	}
 	if err := readOnly.Clear(ctx, ""); err == nil {

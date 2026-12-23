@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/eduvhc/tms/internal/cli"
+	"github.com/eduvhc/connectors/teams/cli"
 )
 
 var version = "dev"

@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/eduvhc/tms/internal/app"
+	"github.com/eduvhc/connectors/teams/internal/app"
 )
 
 func (s *Store) SyncState(ctx context.Context, conversationID string) (app.SyncState, error) {

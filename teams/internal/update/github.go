@@ -34,9 +34,11 @@ type githubAsset struct {
 }
 
 type githubRelease struct {
-	TagName string        `json:"tag_name"`
-	HTMLURL string        `json:"html_url"`
-	Assets  []githubAsset `json:"assets"`
+	TagName    string        `json:"tag_name"`
+	Draft      bool          `json:"draft"`
+	Prerelease bool          `json:"prerelease"`
+	HTMLURL    string        `json:"html_url"`
+	Assets     []githubAsset `json:"assets"`
 }
 
 func (g *GitHubSource) request(ctx context.Context, target string) (*http.Request, error) {
@@ -65,7 +67,7 @@ func statusError(response *http.Response) error {
 }
 
 func (g *GitHubSource) Latest(ctx context.Context) (Release, error) {
-	endpoint := strings.TrimRight(g.apiBase, "/") + "/repos/" + url.PathEscape(g.owner) + "/" + url.PathEscape(g.repo) + "/releases/latest"
+	endpoint := strings.TrimRight(g.apiBase, "/") + "/repos/" + url.PathEscape(g.owner) + "/" + url.PathEscape(g.repo) + "/releases?per_page=100"
 	request, err := g.request(ctx, endpoint)
 	if err != nil {
 		return Release{}, fmt.Errorf("check latest release: %w", err)
@@ -80,13 +82,13 @@ func (g *GitHubSource) Latest(ctx context.Context) (Release, error) {
 	if response.StatusCode != http.StatusOK {
 		return Release{}, fmt.Errorf("check latest release: %w", statusError(response))
 	}
-	var payload githubRelease
-	if err := json.NewDecoder(io.LimitReader(response.Body, maxReleaseBytes)).Decode(&payload); err != nil {
-		return Release{}, fmt.Errorf("read latest release: %w", err)
+	var releases []githubRelease
+	if err := json.NewDecoder(io.LimitReader(response.Body, maxReleaseBytes)).Decode(&releases); err != nil {
+		return Release{}, fmt.Errorf("read releases: %w", err)
 	}
-	version, err := canonicalVersion(payload.TagName)
+	payload, version, err := newestRelease(releases)
 	if err != nil {
-		return Release{}, fmt.Errorf("latest release tag %q: %w", payload.TagName, err)
+		return Release{}, err
 	}
 	release := Release{
 		Version: version,
@@ -94,7 +96,7 @@ func (g *GitHubSource) Latest(ctx context.Context) (Release, error) {
 		URL:     payload.HTMLURL,
 	}
 	if release.URL == "" {
-		release.URL = fmt.Sprintf("https://github.com/%s/%s/releases/tag/%s", g.owner, g.repo, url.PathEscape(payload.TagName))
+		release.URL = fmt.Sprintf("https://github.com/%s/%s/releases/tag/%s", g.owner, g.repo, payload.TagName)
 	}
 	for _, asset := range payload.Assets {
 		release.Assets = append(release.Assets, Asset{Name: asset.Name, URL: asset.BrowserDownloadURL})
@@ -127,4 +129,29 @@ func (g *GitHubSource) Download(ctx context.Context, assetURL string, limit int6
 		return nil, fmt.Errorf("release asset exceeds %d bytes", limit)
 	}
 	return data, nil
+}
+
+func newestRelease(releases []githubRelease) (githubRelease, string, error) {
+	var newest githubRelease
+	newestVersion := ""
+	for _, release := range releases {
+		if release.Draft || release.Prerelease || !strings.HasPrefix(release.TagName, tagPrefix) {
+			continue
+		}
+		version, err := canonicalVersion(strings.TrimPrefix(release.TagName, tagPrefix))
+		if err != nil {
+			continue
+		}
+		if newestVersion == "" {
+			newest, newestVersion = release, version
+			continue
+		}
+		if order, err := compareVersions(version, newestVersion); err == nil && order > 0 {
+			newest, newestVersion = release, version
+		}
+	}
+	if newestVersion == "" {
+		return githubRelease{}, "", fmt.Errorf("no %sv* release found", tagPrefix)
+	}
+	return newest, newestVersion, nil
 }

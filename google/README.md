@@ -1,11 +1,11 @@
-# gws-mcp
+# google
 
-A small MCP server for Gmail, Google Calendar, Drive, Docs and Tasks, built on the
+The `google` connector: `gmcp`, a small MCP server for Gmail, Google Calendar, Drive, Docs and Tasks, built on the
 [Google Workspace CLI](https://github.com/googleworkspace/cli) (`gws`) and
-[toolkit](https://github.com/eduvhc/toolkit). It exposes 12 task-shaped tools instead of one per API method, so an
+[kit](../kit). It exposes 12 task-shaped tools instead of one per API method, so an
 agent's context stays small.
 
-| | Google's MCP servers | gws-mcp |
+| | Google's MCP servers | gmcp |
 | --- | --- | --- |
 | Tools | 71 | 12 |
 | `tools/list` | about 650,000 characters | about 11,000 characters |
@@ -38,8 +38,8 @@ agent's context stays small.
 `gws` must be installed and signed in, or given an `authorized_user` credential.
 
 ```sh
-gws-mcp                       # stdio
-gws-mcp --http 127.0.0.1:8766 # Streamable HTTP, needs GWS_MCP_TOKEN or GWS_MCP_TOKEN_FILE
+gmcp mcp                       # stdio
+gmcp mcp --http 127.0.0.1:8766 # Streamable HTTP, needs GMCP_TOKEN or GMCP_TOKEN_FILE
 ```
 
 | Variable | Use |
@@ -51,6 +51,14 @@ gws-mcp --http 127.0.0.1:8766 # Streamable HTTP, needs GWS_MCP_TOKEN or GWS_MCP_
 
 `gws` runs with only these variables, `HOME` and the TLS certificate paths. Each tool call starts `gws` once, about
 0.3 to 1.5 seconds; list tools fetch details five at a time.
+
+## Layout
+
+| Path | Purpose |
+| --- | --- |
+| `client/` | Runs `gws` with a clean environment and turns its errors into sign-in or API errors |
+| `mcp/` | One file per tool; shared Gmail and Calendar types in `gmail.go` and `calendar.go` |
+| `cmd/gmcp/` | The program: `gmcp mcp` and `gmcp version` |
 
 ## Develop
 

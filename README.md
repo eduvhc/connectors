@@ -1,0 +1,54 @@
+# connectors
+
+Go connectors that let you and your agents use a service from the terminal and over MCP. Each connector is one folder,
+named after the service, with the same parts inside.
+
+| Connector | Service | Program | Parts |
+| --- | --- | --- | --- |
+| [`teams`](teams) | Microsoft Teams | `tms` | `client`, `cli`, `mcp` |
+| [`google`](google) | Gmail, Calendar, Drive, Docs, Tasks | `gmcp` | `client`, `mcp` |
+| [`kit`](kit) | Shared helpers, no service | none | `mcpserver`, `cliapp`, `command`, `clock`, `text` |
+
+## Layout
+
+```
+<connector>/
+├── client/        Go library that talks to the service
+├── cli/           terminal commands, when the connector has its own CLI
+├── mcp/           MCP tools, one file per tool
+├── internal/      code only this connector uses
+├── cmd/<program>/ the program: `<program> ...` and `<program> mcp`
+├── .goreleaser.yaml
+└── go.mod         module github.com/eduvhc/connectors/<connector>
+```
+
+- A folder is named after the service, never after the technology.
+- Every program serves its MCP tools with the `mcp` subcommand, so a gateway runs `tms mcp` or `gmcp mcp` the same way.
+- Imports only point down: `cmd` uses `cli` and `mcp`, they use `client`, and everything may use `kit`. `kit` knows no
+  service, and nothing here imports private code.
+- Private connectors live in a private repository with the same layout and import
+  `github.com/eduvhc/connectors/kit` like any other module.
+
+## Work on it
+
+`go.work` joins the modules, so a change to `kit` and a connector is built and tested together:
+
+```sh
+cd teams && go vet ./... && go test ./...
+```
+
+CI runs `gofmt`, `go vet` and `go test` in every module on each pull request.
+
+## Release
+
+Each module is released on its own with a tag `<connector>/v<version>`:
+
+```sh
+git tag -a teams/v0.9.0 -m "teams v0.9.0" && git push origin teams/v0.9.0
+```
+
+A connector built against a changed `kit` needs that `kit` tagged first (`kit/v0.2.0`) and required in its `go.mod`,
+because releases build with `GOWORK=off`. A `kit` tag publishes only the Go module. A connector tag runs its tests,
+builds archives and checksums with GoReleaser, publishes them on a GitHub release under the same tag, and pushes the
+Homebrew cask to `eduvhc/homebrew-tap` when the connector has one; that needs the `HOMEBREW_TAP_GITHUB_TOKEN` secret.
+GoReleaser's own monorepo support is a paid feature, so the workflow publishes the release itself.

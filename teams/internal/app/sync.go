@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	teams "github.com/eduvhc/tms/teams"
+	"github.com/eduvhc/connectors/teams/client"
 )
 
 type SyncOptions struct {
@@ -37,9 +37,9 @@ func (s *Service) Sync(ctx context.Context, options SyncOptions) (SyncReport, er
 		messageLimit = DefaultSyncMessages
 	}
 	report := SyncReport{}
-	var conversations []teams.Conversation
+	var conversations []client.Conversation
 	if options.ConversationID != "" {
-		conversations = []teams.Conversation{{ID: options.ConversationID}}
+		conversations = []client.Conversation{{ID: options.ConversationID}}
 	} else {
 		fetched, err := s.source.Conversations(ctx, conversationLimit)
 		if err != nil {
@@ -78,12 +78,12 @@ func (s *Service) Sync(ctx context.Context, options SyncOptions) (SyncReport, er
 	return report, nil
 }
 
-func (s *Service) syncConversation(ctx context.Context, conversationID string, messageLimit int) ([]teams.Message, []teams.Person, error) {
+func (s *Service) syncConversation(ctx context.Context, conversationID string, messageLimit int) ([]client.Message, []client.Person, error) {
 	previous, err := s.store.SyncState(ctx, conversationID)
 	if err != nil {
 		return nil, nil, err
 	}
-	result, err := s.source.QueryMessages(ctx, conversationID, teams.MessageQuery{Limit: messageLimit})
+	result, err := s.source.QueryMessages(ctx, conversationID, client.MessageQuery{Limit: messageLimit})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -124,17 +124,17 @@ func (s *Service) recordSyncFailure(ctx context.Context, conversationID string, 
 	_ = s.store.SaveSyncState(ctx, state)
 }
 
-func syncableConversation(conversation teams.Conversation) bool {
+func syncableConversation(conversation client.Conversation) bool {
 	switch conversation.Kind {
-	case "", teams.ConversationKindChat, teams.ConversationKindChannel:
+	case "", client.ConversationKindChat, client.ConversationKindChannel:
 		return conversation.ID != ""
 	default:
 		return false
 	}
 }
 
-func peopleFromMessages(messages []teams.Message) []teams.Person {
-	byMRI := map[string]teams.Person{}
+func peopleFromMessages(messages []client.Message) []client.Person {
+	byMRI := map[string]client.Person{}
 	for _, message := range messages {
 		mri := strings.TrimSpace(message.Sender)
 		if mri == "" {
@@ -148,11 +148,11 @@ func peopleFromMessages(messages []teams.Message) []teams.Person {
 		}
 		byMRI[mri] = existing
 	}
-	people := make([]teams.Person, 0, len(byMRI))
+	people := make([]client.Person, 0, len(byMRI))
 	for _, person := range byMRI {
 		people = append(people, person)
 	}
-	slices.SortFunc(people, func(a, b teams.Person) int {
+	slices.SortFunc(people, func(a, b client.Person) int {
 		return strings.Compare(a.MRI, b.MRI)
 	})
 	return people

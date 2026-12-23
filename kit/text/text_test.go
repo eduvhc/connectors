@@ -3,7 +3,7 @@ package text_test
 import (
 	"testing"
 
-	"github.com/eduvhc/toolkit/text"
+	"github.com/eduvhc/connectors/kit/text"
 )
 
 func TestCut(t *testing.T) {

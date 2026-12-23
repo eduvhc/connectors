@@ -224,12 +224,12 @@ func TestGitHubSourceLatestAndDownload(t *testing.T) {
 	var gotUA, gotAccept, gotVersion string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/repos/eduvhc/tms/releases/latest":
+		case "/repos/eduvhc/connectors/releases":
 			gotUA = r.Header.Get("User-Agent")
 			gotAccept = r.Header.Get("Accept")
 			gotVersion = r.Header.Get("X-GitHub-Api-Version")
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"tag_name":"v0.7.0","html_url":"https://github.com/eduvhc/tms/releases/tag/v0.7.0","assets":[{"name":"tms_0.7.0_darwin_arm64.tar.gz","browser_download_url":"https://example.test/archive"},{"name":"tms_0.7.0_checksums.txt","browser_download_url":"https://example.test/checksums"}]}`))
+			_, _ = w.Write([]byte(`[{"tag_name":"google/v9.0.0","assets":[]},{"tag_name":"teams/v0.9.0","draft":true,"assets":[]},{"tag_name":"teams/v0.8.0-rc.1","prerelease":true,"assets":[]},{"tag_name":"teams/v0.6.5","assets":[]},{"tag_name":"teams/v0.7.0","html_url":"https://github.com/eduvhc/connectors/releases/tag/teams/v0.7.0","assets":[{"name":"tms_0.7.0_darwin_arm64.tar.gz","browser_download_url":"https://example.test/archive"},{"name":"tms_0.7.0_checksums.txt","browser_download_url":"https://example.test/checksums"}]}]`))
 		case "/asset":
 			if r.Header.Get("Accept") != "application/octet-stream" || r.Header.Get("User-Agent") != "tms/0.6.0" {
 				t.Errorf("download headers = %q %q", r.Header.Get("Accept"), r.Header.Get("User-Agent"))
@@ -255,7 +255,7 @@ func TestGitHubSourceLatestAndDownload(t *testing.T) {
 	if gotUA != "tms/0.6.0" || gotAccept != githubAccept || gotVersion != githubAPIVer {
 		t.Fatalf("request headers = %q %q %q", gotUA, gotAccept, gotVersion)
 	}
-	if release.Version != "0.7.0" || release.Tag != "v0.7.0" || release.URL != "https://github.com/eduvhc/tms/releases/tag/v0.7.0" || len(release.Assets) != 2 {
+	if release.Version != "0.7.0" || release.Tag != "teams/v0.7.0" || release.URL != "https://github.com/eduvhc/connectors/releases/tag/teams/v0.7.0" || len(release.Assets) != 2 {
 		t.Fatalf("release = %+v", release)
 	}
 	data, err := source.Download(context.Background(), server.URL+"/asset", 100)
@@ -273,25 +273,25 @@ func TestGitHubSourceLatestAndDownload(t *testing.T) {
 	}
 
 	badTagServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"tag_name":"not-a-version","assets":[]}`))
+		_, _ = w.Write([]byte(`[{"tag_name":"teams/not-a-version","assets":[]},{"tag_name":"google/v1.0.0","assets":[]}]`))
 	}))
 	defer badTagServer.Close()
 	badSource := NewGitHubSource("0.6.0")
 	badSource.apiBase = badTagServer.URL
 	badSource.client = badTagServer.Client()
 	if _, err := badSource.Latest(context.Background()); err == nil {
-		t.Fatal("expected invalid tag error")
+		t.Fatal("expected no teams release error")
 	}
 
 	fallbackServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"tag_name":"v0.7.0","assets":[]}`))
+		_, _ = w.Write([]byte(`[{"tag_name":"teams/v0.7.0","assets":[]}]`))
 	}))
 	defer fallbackServer.Close()
 	fallbackSource := NewGitHubSource("0.6.0")
 	fallbackSource.apiBase = fallbackServer.URL
 	fallbackSource.client = fallbackServer.Client()
 	fallbackRelease, err := fallbackSource.Latest(context.Background())
-	if err != nil || fallbackRelease.URL != "https://github.com/eduvhc/tms/releases/tag/v0.7.0" {
+	if err != nil || fallbackRelease.URL != "https://github.com/eduvhc/connectors/releases/tag/teams/v0.7.0" {
 		t.Fatalf("fallback release = %+v, %v", fallbackRelease, err)
 	}
 }
@@ -376,7 +376,7 @@ func TestUpdaterCheckAndUpdate(t *testing.T) {
 		release: Release{
 			Version: "0.7.0",
 			Tag:     "v0.7.0",
-			URL:     "https://github.com/eduvhc/tms/releases/tag/v0.7.0",
+			URL:     "https://github.com/eduvhc/connectors/releases/tag/teams/v0.7.0",
 			Assets: []Asset{
 				{Name: checksumsAssetName("0.7.0"), URL: "https://example.test/checksums"},
 				{Name: archiveName, URL: "https://example.test/archive"},

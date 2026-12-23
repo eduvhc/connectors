@@ -1,0 +1,8 @@
+dist/
+*.test
+token.json
+token.lock
+/teams/tms
+/teams/cmd/tms/tms
+/google/gmcp
+/google/cmd/gmcp/gmcp

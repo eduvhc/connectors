@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eduvhc/toolkit/clock"
+	"github.com/eduvhc/connectors/kit/clock"
 )
 
 func TestZone(t *testing.T) {

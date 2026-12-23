@@ -12,8 +12,8 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"github.com/eduvhc/tms/internal/app"
-	toolkitcli "github.com/eduvhc/toolkit/cli"
+	"github.com/eduvhc/connectors/kit/cliapp"
+	"github.com/eduvhc/connectors/teams/internal/app"
 )
 
 type Store struct {
@@ -31,7 +31,7 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := toolkitcli.EnsurePrivateDir(filepath.Dir(absolute)); err != nil {
+	if err := cliapp.EnsurePrivateDir(filepath.Dir(absolute)); err != nil {
 		return nil, err
 	}
 	file, err := os.OpenFile(absolute, os.O_CREATE|os.O_RDWR, 0o600)

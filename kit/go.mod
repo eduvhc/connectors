@@ -1,4 +1,4 @@
-module github.com/eduvhc/toolkit
+module github.com/eduvhc/connectors/kit
 
 go 1.27.5
 
