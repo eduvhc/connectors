@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/eduvhc/connectors/teams/client"
 	"github.com/eduvhc/connectors/teams/internal/app"
@@ -28,6 +29,11 @@ type cliStore struct {
 	clearCalls            int
 	clearConversation     string
 	closeCalls            int
+	clearErr              error
+	statusErr             error
+	pruneBefore           time.Time
+	pruneReport           app.PruneReport
+	pruneErr              error
 }
 
 var _ app.Store = (*cliStore)(nil)
@@ -121,13 +127,18 @@ func (s *cliStore) SaveSyncState(_ context.Context, state app.SyncState) error {
 
 func (s *cliStore) Status(context.Context) (app.CacheStatus, error) {
 	s.statusCalls++
-	return s.status, nil
+	return s.status, s.statusErr
 }
 
 func (s *cliStore) Clear(_ context.Context, conversationID string) error {
 	s.clearCalls++
 	s.clearConversation = conversationID
-	return nil
+	return s.clearErr
+}
+
+func (s *cliStore) Prune(_ context.Context, before time.Time) (app.PruneReport, error) {
+	s.pruneBefore = before
+	return s.pruneReport, s.pruneErr
 }
 
 func (s *cliStore) Close() error {

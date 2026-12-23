@@ -25,10 +25,16 @@ type fakeBackend struct {
 	conversationCalls  int
 	peopleCalls        int
 	resolveCalls       int
+	loginErr           error
+	loginText          string
+	auth               client.AuthStatus
 }
 
-func (f *fakeBackend) Login(context.Context, io.Writer) error       { return nil }
-func (f *fakeBackend) AuthStatus(context.Context) client.AuthStatus { return client.AuthStatus{} }
+func (f *fakeBackend) Login(_ context.Context, output io.Writer) error {
+	io.WriteString(output, f.loginText)
+	return f.loginErr
+}
+func (f *fakeBackend) AuthStatus(context.Context) client.AuthStatus { return f.auth }
 func (f *fakeBackend) Chats(context.Context, int) ([]client.Conversation, error) {
 	f.chatCalls++
 	return f.chats, nil

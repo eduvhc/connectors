@@ -58,49 +58,6 @@ func (a *App) withService(cfg client.Config, cached bool, fn func(*app.Service) 
 	})
 }
 
-func (a *App) syncCommand(ctx context.Context, args []string) int {
-	fs, asJSON := a.newFlags("sync")
-	conversation := fs.String(conversationFlag, "", "sync one conversation")
-	conversationLimit := fs.Int(limitFlag, app.DefaultSyncConversations, "number of conversations")
-	messageLimit := fs.Int(messagesFlag, app.DefaultSyncMessages, "messages per conversation")
-	valueFlags := map[string]bool{conversationFlag: true, limitFlag: true, messagesFlag: true}
-	if fs.Parse(cliapp.ReorderFlags(args, valueFlags)) != nil {
-		return 2
-	}
-	if fs.NArg() != 0 {
-		fmt.Fprintln(a.err, "usage: tms sync [--conversation ID] [--limit 25] [--messages 50] [--json]")
-		return 2
-	}
-	if *conversationLimit <= 0 || *messageLimit <= 0 {
-		fmt.Fprintf(a.err, readFailedFmt+"\n", "--limit and --messages must be positive")
-		return 2
-	}
-	cfg := client.DefaultConfig()
-	return a.withStore(cfg, func(store app.Store) int {
-		service := app.NewService(a.client(cfg), store)
-		report, err := service.Sync(ctx, app.SyncOptions{
-			ConversationID:          resolveConversationArgument(strings.TrimSpace(*conversation)),
-			ConversationLimit:       *conversationLimit,
-			MessagesPerConversation: *messageLimit,
-		})
-		if err != nil {
-			return a.readError(err)
-		}
-		if *asJSON {
-			a.writeJSON(report)
-		} else {
-			fmt.Fprintf(a.out, "Synced %d conversations, %d messages, %d people.\n", report.Conversations, report.Messages, report.People)
-		}
-		for _, failure := range report.Errors {
-			fmt.Fprintf(a.err, "tms sync %s: %s\n", failure.ConversationID, failure.Error)
-		}
-		if len(report.Errors) > 0 {
-			return 1
-		}
-		return 0
-	})
-}
-
 type clearResult struct {
 	Cleared        bool   `json:"cleared"`
 	ConversationID string `json:"conversationId,omitempty"`
@@ -108,7 +65,7 @@ type clearResult struct {
 
 func (a *App) cacheCommand(ctx context.Context, args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(a.err, "usage: tms cache status [--json] | tms cache clear [--conversation ID] [--json]")
+		fmt.Fprintln(a.err, "usage: tms cache status [--json] | tms cache clear [--conversation ID] [--json] | tms cache prune [--days N] [--json]")
 		return 2
 	}
 	switch args[0] {
@@ -116,8 +73,10 @@ func (a *App) cacheCommand(ctx context.Context, args []string) int {
 		return a.cacheStatusCommand(ctx, args[1:])
 	case "clear":
 		return a.cacheClearCommand(ctx, args[1:])
+	case "prune":
+		return a.cachePruneCommand(ctx, args[1:])
 	default:
-		fmt.Fprintln(a.err, "usage: tms cache status [--json] | tms cache clear [--conversation ID] [--json]")
+		fmt.Fprintln(a.err, "usage: tms cache status [--json] | tms cache clear [--conversation ID] [--json] | tms cache prune [--days N] [--json]")
 		return 2
 	}
 }
@@ -168,7 +127,9 @@ func (a *App) cacheClearCommand(ctx context.Context, args []string) int {
 	cfg := client.DefaultConfig()
 	return a.withStore(cfg, func(store app.Store) int {
 		if err := app.NewService(nil, store).Clear(ctx, conversationID); err != nil {
-			return a.readError(err)
+			if !a.warnNotCompacted(err) {
+				return a.readError(err)
+			}
 		}
 		if *asJSON {
 			a.writeJSON(clearResult{Cleared: true, ConversationID: conversationID})
