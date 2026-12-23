@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,7 +18,7 @@ func newSource(t *testing.T) (*Source, *Store) {
 	t.Helper()
 	store := NewStore(t.TempDir())
 	events := NewEvents(store.EventsPath(), slog.New(slog.NewJSONHandler(io.Discard, nil)))
-	return &Source{Default: testSchedule(t, "0"), Store: store, Events: events}, store
+	return NewSource(testSchedule(t, "0"), store, events), store
 }
 
 func TestSourceUsesTheDefaultsUntilAnOverrideIsSet(t *testing.T) {
@@ -120,5 +121,44 @@ func TestPolicyFollowsTheScheduleChangedWhileRunning(t *testing.T) {
 	action, _ = policy.Decide(context.Background(), available(), now.Add(30*time.Second))
 	if action.Heartbeat.Availability != client.PresenceAvailable {
 		t.Fatalf("after moving the start earlier: %+v", action.Heartbeat)
+	}
+}
+
+func TestSourceSaysOnceWhyItIgnoresAFile(t *testing.T) {
+	source, store := newSource(t)
+	os.WriteFile(filepath.Join(store.dir, overrideFile), []byte("{not json"), 0o600)
+	now := at("2026-12-23", 10, 0)
+	source.Current(now)
+	source.Current(now)
+	lines := strings.Join(Tail(store.EventsPath(), 0), "\n")
+	if strings.Count(lines, EventScheduleIgnored) != 1 {
+		t.Fatalf("expected one schedule.ignored event, got:\n%s", lines)
+	}
+}
+
+func TestSourceReadsTheFirstReleasesFile(t *testing.T) {
+	source, store := newSource(t)
+	os.WriteFile(filepath.Join(store.dir, overrideFile), []byte(`{"days":[1,2,3,4,5],"from":"0830","until":"1800","slackMinutes":5,"setAt":"x"}`), 0o600)
+	if got := source.Current(at("2026-12-23", 10, 0)); got.From != 510 || got.Until != 1080 || got.Slack != 5 {
+		t.Fatalf("%+v", got.Info())
+	}
+}
+
+func TestSourceKeepsEveryConcurrentChange(t *testing.T) {
+	source, _ := newSource(t)
+	now := at("2026-12-23", 10, 0)
+	var wg sync.WaitGroup
+	for _, request := range []Request{{From: "08:30"}, {Until: "18:00"}, {SlackMinutes: intp(7)}} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := source.Set(request, now); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := source.Current(now); got.From != 510 || got.Until != 1080 || got.Slack != 7 {
+		t.Fatalf("an update was lost: %+v", got.Info())
 	}
 }

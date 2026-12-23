@@ -51,13 +51,14 @@ func ScheduleFromEnv(get func(string) string) (Schedule, error) {
 }
 
 func parseClock(value string) (int, error) {
-	if len(value) != 4 {
-		return 0, fmt.Errorf("%q is not HHMM", value)
+	digits := strings.Replace(value, ":", "", 1)
+	if len(digits) != 4 {
+		return 0, fmt.Errorf("%q is not HH:MM", value)
 	}
-	hour, errHour := strconv.Atoi(value[:2])
-	minute, errMinute := strconv.Atoi(value[2:])
+	hour, errHour := strconv.Atoi(digits[:2])
+	minute, errMinute := strconv.Atoi(digits[2:])
 	if errHour != nil || errMinute != nil || hour > 23 || minute > 59 {
-		return 0, fmt.Errorf("%q is not HHMM", value)
+		return 0, fmt.Errorf("%q is not HH:MM", value)
 	}
 	return hour*60 + minute, nil
 }
