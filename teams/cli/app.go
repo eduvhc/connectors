@@ -11,6 +11,7 @@ import (
 
 	"github.com/eduvhc/connectors/teams/client"
 	"github.com/eduvhc/connectors/teams/internal/app"
+	"github.com/eduvhc/connectors/teams/internal/keepalive"
 )
 
 const telemetryShutdownTimeout = 5 * time.Second
@@ -36,6 +37,7 @@ type App struct {
 	client        func(client.Config) Backend
 	openStore     func(client.Config) (app.Store, error)
 	openReadStore func(client.Config) (app.Store, error)
+	controller    func(client.Config, string, client.PresencePolicy) keepalive.Stepper
 }
 
 func NewApp(version string, out, err io.Writer) *App {
@@ -54,6 +56,7 @@ func NewApp(version string, out, err io.Writer) *App {
 		},
 		openStore:     openSQLiteStore,
 		openReadStore: openSQLiteReadOnlyStore,
+		controller:    newController,
 	}
 }
 
@@ -71,7 +74,7 @@ func Main(version string, args []string, out, err io.Writer) int {
 }
 
 func (a *App) usage(w io.Writer) {
-	fmt.Fprintln(w, "usage: tms login|auth status|chats|channels|messages|calendar|presence status|people find|sync|cache status|cache clear|mcp|update|version")
+	fmt.Fprintln(w, "usage: tms login|auth status|chats|channels|messages|calendar|presence status|run|health|events|people find|sync|cache status|cache clear|mcp|update|version")
 }
 
 func (a *App) loginCommand(ctx context.Context) int {

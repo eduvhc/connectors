@@ -8,7 +8,17 @@ import (
 )
 
 func (a *App) presenceCommand(ctx context.Context, args []string) int {
-	args, ok := a.statusArgs(args, "usage: tms presence status [--json]")
+	if len(args) > 0 {
+		switch args[0] {
+		case "run":
+			return a.presenceRun(ctx, args[1:])
+		case "health":
+			return a.presenceHealth()
+		case "events":
+			return a.presenceEvents(args[1:])
+		}
+	}
+	args, ok := a.statusArgs(args, presenceUsage)
 	if !ok {
 		return 2
 	}

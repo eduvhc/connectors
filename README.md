@@ -7,7 +7,7 @@ named after the service, with the same parts inside.
 | --- | --- | --- | --- |
 | [`teams`](teams) | Microsoft Teams | `tms` | `client`, `cli`, `mcp` |
 | [`google`](google) | Gmail, Calendar, Drive, Docs, Tasks | `gmcp` | `client`, `mcp` |
-| [`kit`](kit) | Shared helpers, no service | none | `mcpserver`, `cliapp`, `command`, `clock`, `text`, `update` |
+| [`kit`](kit) | Shared helpers, no service | none | `mcpserver`, `cliapp`, `command`, `clock`, `text`, `telemetry`, `update` |
 
 ## Layout
 
