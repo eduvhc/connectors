@@ -44,14 +44,22 @@ func (s *Store) Clear(ctx context.Context, conversationID string) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	return s.compactAfterCommit(ctx)
+}
+
+func (s *Store) compactAfterCommit(ctx context.Context) error {
+	if err := s.compact(ctx); err != nil {
+		return fmt.Errorf("%w: %v", app.ErrNotCompacted, err)
+	}
+	return nil
+}
+
+func (s *Store) compactFile(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, "VACUUM"); err != nil {
 		return err
 	}
 	var busy, logFrames, checkpointed int
-	if err := s.db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logFrames, &checkpointed); err != nil {
-		return err
-	}
-	return nil
+	return s.db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logFrames, &checkpointed)
 }
 
 func clearRows(ctx context.Context, tx *sql.Tx, conversationID string) error {

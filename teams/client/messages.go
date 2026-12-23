@@ -63,12 +63,20 @@ func (c *Client) QueryMessages(ctx context.Context, conversationID string, query
 			return MessageResult{}, err
 		}
 		result.Scanned += len(page.Messages)
+		reachedKnown := false
 		for _, item := range page.Messages {
+			if query.StopAtID != "" && item.ID == query.StopAtID {
+				reachedKnown = true
+				break
+			}
 			message := convertMessage(item)
 			if query.FromMRI != "" && !strings.EqualFold(message.Sender, query.FromMRI) {
 				continue
 			}
 			result.Messages = append(result.Messages, message)
+		}
+		if reachedKnown {
+			break
 		}
 		if target, err = pages.next(page.Metadata.BackwardLink); err != nil {
 			return MessageResult{}, err

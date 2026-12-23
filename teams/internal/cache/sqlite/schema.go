@@ -65,4 +65,11 @@ var migrations = []migration{
 )`,
 		},
 	},
+	{
+		version: 2,
+		statements: []string{
+			`ALTER TABLE messages DROP COLUMN content_html`,
+			`ALTER TABLE conversations DROP COLUMN last_message_content`,
+		},
+	},
 }
