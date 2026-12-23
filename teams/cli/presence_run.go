@@ -4,7 +4,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/eduvhc/connectors/teams/client"
@@ -26,16 +25,15 @@ func (a *App) presenceRun(ctx context.Context, args []string) int {
 	if fs.Parse(args) != nil {
 		return 2
 	}
-	schedule, err := keepalive.ScheduleFromEnv(os.Getenv)
+	cfg := client.DefaultConfig()
+	store := presenceStore()
+	state := store.Load()
+	events := keepalive.NewEvents(store.EventsPath(), nil)
+	source, err := presenceSource(store, events)
 	if err != nil {
 		fmt.Fprintln(a.err, "tms presence run:", err)
 		return 2
 	}
-	cfg := client.DefaultConfig()
-	store := keepalive.NewStore(cfg.DataDir)
-	state := store.Load()
-	events := keepalive.NewEvents(store.EventsPath(), nil)
-	source := &keepalive.Source{Default: schedule, Store: store, Events: events}
 	metrics, gauges, err := keepalive.NewMetrics(otel.Meter(keepalive.MeterName), source, nil)
 	if err != nil {
 		fmt.Fprintln(a.err, "tms presence run:", err)

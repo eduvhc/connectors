@@ -21,20 +21,11 @@ var dayNames = map[string]int{
 }
 
 type Request struct {
-	From         string
-	Until        string
-	SlackMinutes *int
-	Days         string
-	Through      string
-}
-
-type Override struct {
-	Days         []int  `json:"days"`
-	From         string `json:"from"`
-	Until        string `json:"until"`
-	SlackMinutes int    `json:"slackMinutes"`
-	Through      string `json:"through,omitempty"`
-	SetAt        string `json:"setAt"`
+	From         string `json:"from,omitempty" jsonschema:"start of the working day as HH:MM, for example 08:30"`
+	Until        string `json:"until,omitempty" jsonschema:"end of the working day as HH:MM, at least 60 minutes after from"`
+	SlackMinutes *int   `json:"slack_minutes,omitempty" jsonschema:"random minutes added before the start and after the end each day, 0 to 60; 0 means none"`
+	Days         string `json:"days,omitempty" jsonschema:"working days, such as mon-fri, mon wed fri or 1-5"`
+	Through      string `json:"through,omitempty" jsonschema:"last date these hours apply, YYYY-MM-DD, at most 90 days ahead; after it the defaults return"`
 }
 
 type Info struct {
@@ -42,6 +33,12 @@ type Info struct {
 	From         string `json:"from"`
 	Until        string `json:"until"`
 	SlackMinutes int    `json:"slackMinutes"`
+}
+
+type override struct {
+	Info
+	Through string `json:"through,omitempty"`
+	SetAt   string `json:"setAt"`
 }
 
 func (s Schedule) Current(time.Time) Schedule { return s }
@@ -71,16 +68,16 @@ func (s Schedule) Validate() error {
 	return nil
 }
 
-func Apply(current Schedule, request Request, now time.Time) (Schedule, string, error) {
+func apply(current Schedule, request Request, now time.Time) (Schedule, string, error) {
 	next := Schedule{Days: current.Days, From: current.From, Until: current.Until, Slack: current.Slack}
 	var err error
 	if request.From != "" {
-		if next.From, err = parseClock(strings.ReplaceAll(request.From, ":", "")); err != nil {
+		if next.From, err = parseClock(request.From); err != nil {
 			return Schedule{}, "", fmt.Errorf("from: %w", err)
 		}
 	}
 	if request.Until != "" {
-		if next.Until, err = parseClock(strings.ReplaceAll(request.Until, ":", "")); err != nil {
+		if next.Until, err = parseClock(request.Until); err != nil {
 			return Schedule{}, "", fmt.Errorf("until: %w", err)
 		}
 	}
@@ -151,35 +148,27 @@ func parseThrough(value string, now time.Time) (string, error) {
 	return day.Format(dateLayout), nil
 }
 
-func (o Override) Schedule() (Schedule, error) {
-	from, err := parseClock(o.From)
+func (i Info) Schedule() (Schedule, error) {
+	from, err := parseClock(i.From)
 	if err != nil {
 		return Schedule{}, err
 	}
-	until, err := parseClock(o.Until)
+	until, err := parseClock(i.Until)
 	if err != nil {
 		return Schedule{}, err
 	}
 	days := map[int]bool{}
-	for _, day := range o.Days {
+	for _, day := range i.Days {
 		days[day] = true
 	}
-	schedule := Schedule{Days: days, From: from, Until: until, Slack: o.SlackMinutes}
+	schedule := Schedule{Days: days, From: from, Until: until, Slack: i.SlackMinutes}
 	return schedule, schedule.Validate()
 }
 
-func (o Override) Expired(now time.Time) bool {
+func (o override) expired(now time.Time) bool {
 	return o.Through != "" && now.Format(dateLayout) > o.Through
 }
 
-func NewOverride(schedule Schedule, through string, now time.Time) Override {
-	info := schedule.Info()
-	return Override{
-		Days:         info.Days,
-		From:         strings.ReplaceAll(info.From, ":", ""),
-		Until:        strings.ReplaceAll(info.Until, ":", ""),
-		SlackMinutes: info.SlackMinutes,
-		Through:      through,
-		SetAt:        now.Format(time.RFC3339),
-	}
+func newOverride(schedule Schedule, through string, now time.Time) override {
+	return override{Info: schedule.Info(), Through: through, SetAt: now.Format(time.RFC3339)}
 }

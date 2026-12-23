@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"net"
 	"strings"
 	"testing"
 
@@ -42,6 +43,23 @@ func TestPresenceRunWithMCPServesUntilStopped(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	app, errBuf, stepper := presenceServeApp(t, cancel)
 	if code := app.Run(ctx, []string{"presence", "run", "--mcp", "127.0.0.1:0", "--interval", "1h"}); code != 0 {
+		t.Fatalf("code=%d err=%q", code, errBuf.String())
+	}
+	if stepper.calls != 1 {
+		t.Fatalf("the loop ran %d rounds", stepper.calls)
+	}
+}
+
+func TestPresenceKeepsRunningWhenTheToolsCannotBind(t *testing.T) {
+	t.Setenv("TMS_MCP_TOKEN", "secret-token")
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	app, errBuf, stepper := presenceServeApp(t, cancel)
+	if code := app.Run(ctx, []string{"presence", "run", "--mcp", taken.Addr().String(), "--interval", "1h"}); code != 0 {
 		t.Fatalf("code=%d err=%q", code, errBuf.String())
 	}
 	if stepper.calls != 1 {

@@ -1,7 +1,10 @@
 package keepalive
 
 import (
+	"reflect"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -10,18 +13,18 @@ func intp(value int) *int { return &value }
 func TestApplyChangesOnlyWhatIsGiven(t *testing.T) {
 	now := at("2026-12-23", 10, 0)
 	current := testSchedule(t, "10")
-	next, through, err := Apply(current, Request{From: "08:30", Until: "1800", SlackMinutes: intp(15)}, now)
+	next, through, err := apply(current, Request{From: "08:30", Until: "1800", SlackMinutes: intp(15)}, now)
 	if err != nil || through != "" {
 		t.Fatalf("Apply = %v %q", err, through)
 	}
 	if info := next.Info(); info.From != "08:30" || info.Until != "18:00" || info.SlackMinutes != 15 || len(info.Days) != 5 {
 		t.Fatalf("info = %+v", info)
 	}
-	kept, _, err := Apply(current, Request{From: "0830"}, now)
+	kept, _, err := apply(current, Request{From: "0830"}, now)
 	if err != nil || kept.Until != current.Until || kept.Slack != 10 {
 		t.Fatalf("omitted fields must stay: %+v %v", kept.Info(), err)
 	}
-	none, _, err := Apply(current, Request{SlackMinutes: intp(0)}, now)
+	none, _, err := apply(current, Request{SlackMinutes: intp(0)}, now)
 	if err != nil || none.Slack != 0 {
 		t.Fatalf("an explicit zero removes the randomness: %+v %v", none.Info(), err)
 	}
@@ -43,7 +46,7 @@ func TestApplyRejectsWhatCouldKeepYouOnlineAllNight(t *testing.T) {
 		"far through":     {Through: "2027-06-01"},
 		"bad through":     {Through: "tomorrow"},
 	} {
-		if _, _, err := Apply(current, request, now); err == nil {
+		if _, _, err := apply(current, request, now); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}
 	}
@@ -69,5 +72,17 @@ func TestParseDays(t *testing.T) {
 	}
 	if _, err := ParseDays("  "); err == nil {
 		t.Error("an empty list must fail")
+	}
+}
+
+func TestRequestDescribesTheLimitsItEnforces(t *testing.T) {
+	field := func(name string) string {
+		f, _ := reflect.TypeOf(Request{}).FieldByName(name)
+		return f.Tag.Get("jsonschema")
+	}
+	for name, limit := range map[string]int{"Until": minWindowMinutes, "SlackMinutes": maxSlackMinutes, "Through": maxThroughDays} {
+		if !strings.Contains(field(name), strconv.Itoa(limit)) {
+			t.Errorf("%s does not mention %d: %q", name, limit, field(name))
+		}
 	}
 }
