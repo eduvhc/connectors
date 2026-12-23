@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/eduvhc/connectors/kit/mcpserver"
+	"github.com/eduvhc/connectors/kit/update"
 	"github.com/eduvhc/connectors/teams/client"
 	"github.com/eduvhc/connectors/teams/internal/app"
 )
@@ -29,6 +30,8 @@ type Options struct {
 	OpenReadStore func(client.Config) (app.Store, error)
 	SafeError     func(error) string
 	Observe       func(context.Context, mcpserver.ToolCall)
+	Update        update.Service
+	AllowUpdate   bool
 }
 
 type toolset struct {
@@ -100,6 +103,11 @@ func NewServer(options Options) *mcpserver.Server {
 		Description: "Show the local cache path and row counts.",
 		Source:      "tms cache status",
 	}, tools.cacheStatus)
+	if options.Update != nil {
+		for _, tool := range update.Tools(options.Update, options.AllowUpdate) {
+			tool.Add(server)
+		}
+	}
 	return server
 }
 

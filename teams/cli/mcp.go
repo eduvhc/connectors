@@ -15,6 +15,7 @@ import (
 
 	"github.com/eduvhc/connectors/kit/cliapp"
 	"github.com/eduvhc/connectors/kit/mcpserver"
+	"github.com/eduvhc/connectors/kit/update"
 	"github.com/eduvhc/connectors/teams/client"
 	servermcp "github.com/eduvhc/connectors/teams/mcp"
 )
@@ -23,14 +24,18 @@ func (a *App) mcpCommand(ctx context.Context, args []string) int {
 	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	fs.SetOutput(a.err)
 	httpAddr := fs.String("http", "", "serve Streamable HTTP on this loopback address")
-	if fs.Parse(cliapp.ReorderFlags(args, map[string]bool{"http": true})) != nil {
+	allowUpdate := fs.Bool("allow-update", false, "expose update_apply and update_rollback (or set TMS_ALLOW_UPDATE=1)")
+	updateMax := fs.String("update-max", "", "refuse releases above MAJOR or MAJOR.MINOR (or set TMS_UPDATE_MAX)")
+	if fs.Parse(cliapp.ReorderFlags(args, map[string]bool{"http": true, "update-max": true})) != nil {
 		return 2
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(a.err, "usage: tms mcp [--http ADDR]")
+		fmt.Fprintln(a.err, "usage: tms mcp [--http ADDR] [--allow-update] [--update-max VERSION]")
 		return 2
 	}
-	server := a.mcpServer()
+	updateConfig := UpdateConfig(a.version)
+	updateConfig.Max = *updateMax
+	server := a.mcpServer(a.updater(updateConfig), update.Allowed(updateConfig, *allowUpdate))
 	var err error
 	if address := strings.TrimSpace(*httpAddr); address != "" {
 		err = server.ServeHTTP(ctx, mcpserver.HTTPOptions{
@@ -48,7 +53,7 @@ func (a *App) mcpCommand(ctx context.Context, args []string) int {
 	return 1
 }
 
-func (a *App) mcpServer() *mcpserver.Server {
+func (a *App) mcpServer(updater update.Service, allowUpdate bool) *mcpserver.Server {
 	return servermcp.NewServer(servermcp.Options{
 		Version:       a.version,
 		Config:        client.DefaultConfig,
@@ -57,6 +62,8 @@ func (a *App) mcpServer() *mcpserver.Server {
 		OpenReadStore: a.openReadStore,
 		SafeError:     servermcp.SafeError,
 		Observe:       observeMCPTool,
+		Update:        updater,
+		AllowUpdate:   allowUpdate,
 	})
 }
 

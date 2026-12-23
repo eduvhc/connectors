@@ -12,10 +12,10 @@ func TestResolveVersionPrefersLdflags(t *testing.T) {
 			t.Fatalf("ResolveVersion(%q) = %q, want %q", input, got, want)
 		}
 	}
-	if got := ResolveVersion("dev"); got != developmentVersion {
+	if got := ResolveVersion("dev"); got != "dev" {
 		t.Fatalf("ResolveVersion(dev) = %q", got)
 	}
-	if got := ResolveVersion(""); got != developmentVersion {
+	if got := ResolveVersion(""); got != "dev" {
 		t.Fatalf("ResolveVersion(empty) = %q", got)
 	}
 }

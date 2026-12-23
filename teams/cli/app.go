@@ -9,9 +9,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/eduvhc/connectors/kit/update"
 	"github.com/eduvhc/connectors/teams/client"
 	"github.com/eduvhc/connectors/teams/internal/app"
-	"github.com/eduvhc/connectors/teams/internal/update"
 )
 
 const telemetryShutdownTimeout = 5 * time.Second
@@ -37,7 +37,7 @@ type App struct {
 	client        func(client.Config) Backend
 	openStore     func(client.Config) (app.Store, error)
 	openReadStore func(client.Config) (app.Store, error)
-	updater       func(string) UpdateService
+	updater       func(update.Config) update.Service
 }
 
 func NewApp(version string, out, err io.Writer) *App {
@@ -56,8 +56,8 @@ func NewApp(version string, out, err io.Writer) *App {
 		},
 		openStore:     openSQLiteStore,
 		openReadStore: openSQLiteReadOnlyStore,
-		updater: func(version string) UpdateService {
-			return update.New(version)
+		updater: func(cfg update.Config) update.Service {
+			return update.New(cfg)
 		},
 	}
 }
@@ -117,7 +117,7 @@ func (a *App) Run(ctx context.Context, args []string) int {
 	case "mcp":
 		return a.mcpCommand(ctx, args[1:])
 	case "update":
-		return a.updateCommand(ctx, args[1:])
+		return update.Command(a.updater(UpdateConfig(a.version)))(ctx, args[1:], a.out, a.err)
 	case "version", "--version":
 		fmt.Fprintln(a.out, a.version)
 		return 0
