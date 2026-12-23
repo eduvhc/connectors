@@ -15,6 +15,7 @@ import (
 	"github.com/eduvhc/connectors/google/mcp"
 	"github.com/eduvhc/connectors/kit/clock"
 	"github.com/eduvhc/connectors/kit/mcpserver"
+	"github.com/eduvhc/connectors/kit/update"
 )
 
 var version = "dev"
@@ -24,11 +25,16 @@ var passedEnv = []string{"HOME", "TZ", "GOOGLE_WORKSPACE_CLI_CREDENTIALS_FILE", 
 const usage = `gmcp: Google Workspace for agents, over the gws CLI.
 
 Usage:
-  gmcp mcp [--http ADDR] [--gws PATH]   serve the MCP tools over stdio, or Streamable HTTP
+  gmcp mcp [--http ADDR] [--gws PATH] [--allow-update] [--update-max VERSION]
+                                        serve the MCP tools over stdio, or Streamable HTTP
+  gmcp update [--check | --rollback] [--json]
+                                        update gmcp from its GitHub release, or undo that
   gmcp version                          print the version
 `
 
 func main() {
+	_ = update.Prefer(updateConfig(""))
+	version = update.ResolveVersion(version)
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "gmcp:", err)
 		os.Exit(1)
@@ -43,6 +49,11 @@ func run(args []string) error {
 	switch args[0] {
 	case "mcp":
 		return serve(args[1:])
+	case "update":
+		if code := runUpdate(args[1:]); code != 0 {
+			os.Exit(code)
+		}
+		return nil
 	case "version", "--version", "-version":
 		fmt.Println(version)
 		return nil
@@ -58,6 +69,8 @@ func serve(args []string) error {
 	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	httpAddr := flags.String("http", "", "serve Streamable HTTP on this loopback address instead of stdio")
 	gwsPath := flags.String("gws", "", "path to the gws binary (default: GWS_PATH, then PATH)")
+	allowUpdate := flags.Bool("allow-update", false, "expose update_apply and update_rollback (or set GMCP_ALLOW_UPDATE=1)")
+	updateMax := flags.String("update-max", "", "refuse releases above MAJOR or MAJOR.MINOR (or set GMCP_UPDATE_MAX)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -77,6 +90,7 @@ func serve(args []string) error {
 
 	server := mcpserver.New(mcpserver.Options{Name: "gmcp", Version: version, ErrorText: mcp.ErrorText})
 	mcp.Register(server, mcp.New(client.New(path, gwsEnv(credentials)), location))
+	registerUpdate(server, *updateMax, *allowUpdate)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
