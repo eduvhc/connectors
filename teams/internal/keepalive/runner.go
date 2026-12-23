@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand"
 	"time"
 
 	"github.com/eduvhc/connectors/teams/client"
@@ -25,6 +26,10 @@ type Runner struct {
 	Gauges   *Gauges
 	Interval time.Duration
 	Now      func() time.Time
+	Jitter   func() float64
+
+	streak   int
+	saveFail string
 }
 
 func (r *Runner) Run(ctx context.Context) error {
@@ -33,8 +38,13 @@ func (r *Runner) Run(ctx context.Context) error {
 		interval = DefaultInterval
 	}
 	for {
-		r.round(ctx)
-		timer := time.NewTimer(interval)
+		result := r.round(ctx)
+		if result == ResultOK {
+			r.streak = 0
+		} else {
+			r.streak++
+		}
+		timer := time.NewTimer(backoffDelay(interval, result, r.streak, r.jitter()))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
@@ -51,26 +61,34 @@ func (r *Runner) now() time.Time {
 	return time.Now()
 }
 
-func (r *Runner) round(ctx context.Context) {
+func (r *Runner) jitter() float64 {
+	if r.Jitter != nil {
+		return r.Jitter()
+	}
+	return rand.Float64()
+}
+
+func (r *Runner) round(ctx context.Context) (result string) {
 	now := r.now()
-	result := ResultOK
+	started := time.Now()
+	result = ResultOK
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			result = r.fail(fmt.Errorf("unexpected error: %v", recovered), now)
 		}
-		_ = r.Store.Save(*r.State)
+		r.save(now)
 		if r.Gauges != nil {
 			r.Gauges.Publish(*r.State, now)
 		}
 		if ctx.Err() == nil {
-			r.Metrics.Tick(result, time.Since(now))
+			r.Metrics.Tick(result, time.Since(started))
 		}
 	}()
 	if err := r.Step.Step(ctx, now); err != nil {
 		if ctx.Err() == nil {
 			result = r.fail(err, now)
 		}
-		return
+		return result
 	}
 	if r.State.Auth != nil {
 		r.Events.Record(Event{Type: EventAuthRestored, Text: "Teams sign-in restored"}, now)
@@ -80,6 +98,18 @@ func (r *Runner) round(ctx context.Context) {
 	r.State.Failures = 0
 	r.State.LastError = ""
 	r.State.LastSuccess = now.Unix()
+	return result
+}
+
+func (r *Runner) save(now time.Time) {
+	err := r.Store.Save(*r.State)
+	switch {
+	case err == nil:
+		r.saveFail = ""
+	case err.Error() != r.saveFail:
+		r.saveFail = err.Error()
+		r.Events.Record(Event{Type: EventStateSaveFailed, Text: "Teams presence state was not saved: " + r.saveFail, Reason: r.saveFail}, now)
+	}
 }
 
 func (r *Runner) fail(err error, now time.Time) string {

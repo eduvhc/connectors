@@ -17,6 +17,7 @@ const (
 	EventHoursEnded       = "working_hours.ended"
 	EventForcedFailed     = "forced_availability.failed"
 	EventOutOfOfficePause = "out_of_office.paused"
+	EventStateSaveFailed  = "state.save_failed"
 )
 
 type Event struct {
