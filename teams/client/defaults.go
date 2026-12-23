@@ -73,6 +73,9 @@ const (
 	defaultDeviceCodeTTL    = 900
 	defaultDeviceCodeEvery  = 1
 	slowDownIncrement       = 5
+	defaultLockWait         = 2 * defaultHTTPTimeout
+	lockPollInterval        = 25 * time.Millisecond
+	saveAttempts            = 3
 	maxRequestAttempts      = 3
 	retryBaseDelay          = 500 * time.Millisecond
 	maxRetryAfter           = 30 * time.Second

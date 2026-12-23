@@ -83,7 +83,6 @@ func (c *Client) conversations(ctx context.Context, limit int, kind string) ([]C
 	if err != nil {
 		return nil, err
 	}
-	headers := c.session.cfg.Identity.chatHeaders(skype.SkypeToken)
 	pageSize := maxPageSize
 	if kind == "" && limit < pageSize {
 		pageSize = limit
@@ -95,7 +94,7 @@ func (c *Client) conversations(ctx context.Context, limit int, kind string) ([]C
 	target := skype.ChatBase + "/v1/users/ME/conversations?" + query.Encode()
 	var out []Conversation
 	for len(out) < limit && target != "" {
-		body, err := c.session.getWithRetry(ctx, target, headers)
+		body, err := c.session.chatGet(ctx, skype, target)
 		if err != nil {
 			return nil, err
 		}

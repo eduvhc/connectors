@@ -46,7 +46,10 @@ func isAuthFailure(err error) bool {
 }
 
 func (c *Client) AuthStatus(ctx context.Context) AuthStatus {
-	doc := c.session.loadToken()
+	doc, err := c.session.loadToken(ctx)
+	if err != nil {
+		return AuthStatus{NeedsLogin: isAuthFailure(err), AuthzError: err.Error(), Audiences: []AudienceStatus{}}
+	}
 	status := AuthStatus{SignedIn: doc.RefreshToken != "", User: doc.User, NeedsLogin: doc.RefreshToken == ""}
 	for _, resource := range []string{AudienceSpaces, AudienceGraph} {
 		check := AudienceStatus{Resource: resource}

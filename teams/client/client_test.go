@@ -66,7 +66,7 @@ func TestSkypeSessionCacheAvoidsCallsAndRefreshesOnExpiry(t *testing.T) {
 	if m.tokenCalls.Load() != 1 || m.authzCalls.Load() != 1 {
 		t.Fatalf("cached command should not refresh: token=%d authz=%d", m.tokenCalls.Load(), m.authzCalls.Load())
 	}
-	doc := NewSession(cfg).loadToken()
+	doc := tokenOf(NewSession(cfg))
 	if doc.SkypeSession == nil || doc.SkypeSession.SkypeToken != "skype-token" || doc.SkypeSession.ChatBase != m.base+"/chat" {
 		t.Fatalf("skype session not cached: %+v", doc.SkypeSession)
 	}
@@ -80,7 +80,7 @@ func TestSkypeSessionCacheAvoidsCallsAndRefreshesOnExpiry(t *testing.T) {
 	if m.tokenCalls.Load() != 2 || m.authzCalls.Load() != 2 {
 		t.Fatalf("expired cache should refresh once: token=%d authz=%d", m.tokenCalls.Load(), m.authzCalls.Load())
 	}
-	doc = NewSession(cfg).loadToken()
+	doc = tokenOf(NewSession(cfg))
 	if doc.RefreshToken != "refresh-2" {
 		t.Fatalf("rotated refresh token not persisted after second refresh: %q", doc.RefreshToken)
 	}

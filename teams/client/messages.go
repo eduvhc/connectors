@@ -32,7 +32,6 @@ func (c *Client) QueryMessages(ctx context.Context, conversationID string, query
 	if err != nil {
 		return MessageResult{}, err
 	}
-	headers := c.session.cfg.Identity.chatHeaders(skype.SkypeToken)
 	targetID := conversationID
 	if query.ThreadRoot != "" {
 		targetID += threadMessageSeparator + query.ThreadRoot
@@ -48,7 +47,7 @@ func (c *Client) QueryMessages(ctx context.Context, conversationID string, query
 	target := skype.ChatBase + "/v1/users/ME/conversations/" + url.PathEscape(targetID) + "/messages?" + params.Encode()
 	result := MessageResult{}
 	for target != "" && len(result.Messages) < limit {
-		body, err := c.session.getWithRetry(ctx, target, headers)
+		body, err := c.session.chatGet(ctx, skype, target)
 		if err != nil {
 			return MessageResult{}, err
 		}

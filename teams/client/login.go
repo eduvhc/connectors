@@ -116,15 +116,12 @@ func sleepContext(ctx context.Context, delay time.Duration) error {
 	}
 }
 
-func (s *Session) saveLogin(refreshToken, user string) error {
-	return s.updateToken(func(doc *TokenDocument) error {
-		doc.RefreshToken = refreshToken
-		doc.User = user
-		doc.Obtained = s.cfg.Now().UTC().Format(time.RFC3339)
-		doc.ClientID = s.cfg.ClientID
-		doc.AudienceTokens = nil
-		doc.SkypeSession = nil
-		return nil
+func (s *Session) saveLogin(ctx context.Context, refreshToken, user string) error {
+	return s.replaceToken(ctx, TokenDocument{
+		RefreshToken: refreshToken,
+		User:         user,
+		Obtained:     s.cfg.Now().UTC().Format(time.RFC3339),
+		ClientID:     s.cfg.ClientID,
 	})
 }
 
@@ -167,7 +164,7 @@ func (s *Session) Login(ctx context.Context, output io.Writer) error {
 		if user == "" {
 			user, _ = claims["name"].(string)
 		}
-		if err := s.saveLogin(response.RefreshToken, user); err != nil {
+		if err := s.saveLogin(ctx, response.RefreshToken, user); err != nil {
 			return err
 		}
 		if user != "" {

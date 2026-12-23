@@ -41,7 +41,7 @@ func TestTokenMintCacheRotation(t *testing.T) {
 	if m.tokenCalls.Load() != 2 {
 		t.Fatalf("cached token should not refresh, got %d calls", m.tokenCalls.Load())
 	}
-	doc := session.loadToken()
+	doc := tokenOf(session)
 	if doc.RefreshToken != "refresh-2" {
 		t.Fatalf("refresh token not rotated: %q", doc.RefreshToken)
 	}
@@ -62,7 +62,7 @@ func TestCredentialsSeedAndKeepRotatedState(t *testing.T) {
 	cfg := testConfig(m)
 	cfg.DataDir = t.TempDir()
 	cfg.Credentials = `{"refresh_token":"seed-rt","user":"seed@example.com","client_id":"` + DefaultClientID + `"}`
-	if got := NewSession(cfg).loadToken(); got.RefreshToken != "seed-rt" {
+	if got := tokenOf(NewSession(cfg)); got.RefreshToken != "seed-rt" {
 		t.Fatalf("seed not loaded: %+v", got)
 	}
 	if info, err := os.Stat(filepath.Join(cfg.DataDir, "token.json")); err != nil || info.Mode().Perm() != 0o600 {
@@ -79,12 +79,12 @@ func TestCredentialsSeedAndKeepRotatedState(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("seeded token file: %v %v", info, err)
 	}
-	doc := client.Session().loadToken()
+	doc := tokenOf(client.Session())
 	if doc.RefreshToken == "seed-rt" || doc.RefreshToken == "" {
 		t.Fatalf("rotated refresh token not stored: %+v", doc)
 	}
 	cfg.Credentials = `{"refresh_token":"other-rt"}`
-	if got := NewSession(cfg).loadToken().RefreshToken; got != doc.RefreshToken {
+	if got := tokenOf(NewSession(cfg)).RefreshToken; got != doc.RefreshToken {
 		t.Fatalf("state should win over seed: %q", got)
 	}
 }
@@ -102,14 +102,14 @@ func TestCredentialsPathSeedsRawToken(t *testing.T) {
 	if _, err := client.Session().accessToken(context.Background(), AudienceSpaces); err != nil {
 		t.Fatal(err)
 	}
-	doc := client.Session().loadToken()
+	doc := tokenOf(client.Session())
 	if doc.RefreshToken != "refresh-1" || doc.ClientID != DefaultClientID {
 		t.Fatalf("raw seed did not refresh: %+v", doc)
 	}
 	cfg2 := testConfig(m)
 	cfg2.DataDir = t.TempDir()
 	cfg2.Credentials = path
-	if got := NewSession(cfg2).loadToken().RefreshToken; got != "raw-refresh-token" {
+	if got := tokenOf(NewSession(cfg2)).RefreshToken; got != "raw-refresh-token" {
 		t.Fatalf("path-shaped seed not read: %q", got)
 	}
 }
@@ -172,7 +172,7 @@ func TestInvalidGrantIsAuthErrorAndKeepsRefreshToken(t *testing.T) {
 	if strings.Contains(apiErr.Error(), "secret-token") {
 		t.Fatalf("api error leaked body: %s", apiErr.Error())
 	}
-	doc := client.Session().loadToken()
+	doc := tokenOf(client.Session())
 	if doc.RefreshToken != "refresh-0" {
 		t.Fatalf("refresh token must remain after refusal: %+v", doc)
 	}
@@ -182,7 +182,7 @@ func TestMissingCredentialsPathIsNotARefreshToken(t *testing.T) {
 	cfg := testConfig(newTestMicrosoft(t))
 	cfg.DataDir = t.TempDir()
 	cfg.Credentials = filepath.Join(t.TempDir(), "missing")
-	if doc := NewSession(cfg).loadToken(); doc.RefreshToken != "" {
+	if doc := tokenOf(NewSession(cfg)); doc.RefreshToken != "" {
 		t.Fatalf("missing credentials path treated as token: %+v", doc)
 	}
 }
