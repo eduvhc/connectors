@@ -34,21 +34,20 @@ func (s *Store) UpsertConversations(ctx context.Context, conversations []client.
 		_, err = tx.ExecContext(ctx, `INSERT INTO conversations
 			(id, kind, topic, thread_type, members_json, last_message_id,
 			 last_message_sender, last_message_sender_name, last_message_text,
-			 last_message_content, last_message_time, last_message_type, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			 last_message_time, last_message_type, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(id) DO UPDATE SET
 			 kind=excluded.kind, topic=excluded.topic, thread_type=excluded.thread_type,
 			 members_json=excluded.members_json, last_message_id=excluded.last_message_id,
 			 last_message_sender=excluded.last_message_sender,
 			 last_message_sender_name=excluded.last_message_sender_name,
 			 last_message_text=excluded.last_message_text,
-			 last_message_content=excluded.last_message_content,
 			 last_message_time=excluded.last_message_time,
 			 last_message_type=excluded.last_message_type,
 			 updated_at=excluded.updated_at`,
 			conversation.ID, conversation.Kind, conversation.Topic, conversation.ThreadType,
 			string(members), preview.ID, preview.Sender, preview.SenderName, preview.Text,
-			preview.Content, preview.Time, preview.MessageType, now)
+			preview.Time, preview.MessageType, now)
 		if err != nil {
 			return err
 		}
@@ -63,7 +62,7 @@ func (s *Store) Conversations(ctx context.Context, query app.ConversationQuery) 
 	}
 	statement := `SELECT id, kind, topic, thread_type, members_json,
 		last_message_id, last_message_sender, last_message_sender_name, last_message_text,
-		last_message_content, last_message_time, last_message_type
+		last_message_time, last_message_type
 		FROM conversations`
 	args := []any{}
 	if query.Kind != "" {
@@ -84,7 +83,7 @@ func (s *Store) Conversations(ctx context.Context, query app.ConversationQuery) 
 		var preview client.MessagePreview
 		if err := rows.Scan(&item.ID, &item.Kind, &item.Topic, &item.ThreadType, &members,
 			&preview.ID, &preview.Sender, &preview.SenderName, &preview.Text,
-			&preview.Content, &preview.Time, &preview.MessageType); err != nil {
+			&preview.Time, &preview.MessageType); err != nil {
 			return nil, err
 		}
 		if members != "" && members != "null" {
@@ -92,7 +91,7 @@ func (s *Store) Conversations(ctx context.Context, query app.ConversationQuery) 
 				return nil, err
 			}
 		}
-		if preview.ID != "" || preview.Text != "" || preview.Content != "" {
+		if preview.ID != "" || preview.Text != "" {
 			item.LastMessage = &preview
 		}
 		conversations = append(conversations, item)

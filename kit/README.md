@@ -36,11 +36,11 @@ mcpserver.AddTool(server, mcpserver.ToolSpec{
 err := server.ServeStdio(ctx)
 ```
 
-Every tool is annotated `openWorldHint`, and `readOnlyHint` unless its spec sets `Write`. A write tool is `destructiveHint` only when it also sets `Destructive`. Annotations are hints: a server that must stay read-only registers no write tools. Integer fields accept numbers and numeric strings and round to integers before validation. A handler error is returned as a tool error; use `mcpserver.Faultf` for an expected error whose message should reach the model, or `Options.ErrorText` to map domain errors safely.
+Every tool is annotated `openWorldHint`, and `readOnlyHint` unless its spec sets `Write`. A write tool is `destructiveHint` only when it also sets `Destructive`. Annotations are hints: a server that must stay read-only registers no write tools. Integer fields, including nested ones, accept numbers and numeric strings that hold a whole number in range, matched to field names like `encoding/json`; a fractional or out-of-range value fails validation instead of being rounded. A handler error is returned as a tool error; use `mcpserver.Faultf` for an expected error whose message should reach the model, or `Options.ErrorText` to map domain errors safely. Without `ErrorText`, any other error reaches the model only as `internal error; see server logs`, and the real error goes to `Options.Logger` (or `slog.Default`). Registering two tools with one name panics.
 
-`Options.MaxResultBytes` defaults to 16 KiB. A larger JSON result is refused with a tool error; trim the result in the handler with `mcpserver.Fit`, which drops items from one end until the result fits and reports `truncated`. `mcpserver.Limit` applies a default and a maximum to a count.
+`Options.MaxResultBytes` defaults to 16 KiB. A larger JSON result is refused with a tool error. The SDK sends that JSON twice, as `structuredContent` and as escaped text, so `Options.MaxWireBytes` (off by default) bounds the whole encoded result, and `ToolCall.ResultBytes` is always the wire size; trim the result in the handler with `mcpserver.Fit`, which drops items from one end until the result fits and reports `truncated` (`FitBy` takes `DropFront` or `DropBack`). `mcpserver.Limit` applies a default and a maximum to a count.
 
-HTTP mode requires a bearer token from the environment or a file path in an environment variable, serves `/healthz` without authentication and serves MCP at `/mcp`:
+HTTP mode requires a bearer token from the environment or a file path in an environment variable. `ServeHTTP` refuses a token under 16 bytes (`HTTPOptions.MinTokenLength`) and an address that is not loopback unless `AllowNonLoopback` is set; it warns about a token file readable by group or others, caps request bodies at 1 MiB (`MaxRequestBodyBytes`), sets read, idle and header limits, and rejects cross-origin browser requests to `/mcp`. `HTTPHandler` applies only the minimum length you set, serves `/healthz` without authentication and serves MCP at `/mcp`:
 
 ```go
 err := server.ServeHTTP(ctx, mcpserver.HTTPOptions{
@@ -86,11 +86,28 @@ registers the tools, so a connector writes none of that itself.
   `(devel)` build stays `dev`, can `Check`, and refuses `Apply` and `Rollback`.
 - Apply keeps the replaced binary as `<binary>.previous` with the same mode. `Rollback` swaps the two atomically, so a
   second rollback goes forward again, and fails with `ErrNoPrevious` when there is no previous file.
-- A mise install (`/mise/installs/`) is refused with the command to use, `mise upgrade github:<repo>`. A location that is not
+- Apply is idempotent until restart: when the state file already names the latest version it does nothing, so `.previous`
+  keeps the binary before the first update. A byte-identical binary never overwrites `.previous`. `Apply` and `Rollback`
+  hold an `flock` on `<binary>.update.lock` (unix), waiting for another process up to two minutes.
+- Before replacing anything, `Apply` runs the staged binary with `Config.SmokeArgs` (default `--version`, ten seconds;
+  an empty non-nil slice turns it off) and refuses a binary that fails. Manual recovery if a bad binary got through:
+  `mv <binary>.previous <binary>`.
+- A mise install (`/mise/installs/`), Homebrew (`/Cellar/`, `/Caskroom/`) or Nix (`/nix/store/`) install is refused with its
+  command: `mise upgrade github:<repo>`, `brew upgrade <binary>`, `nix profile upgrade <binary>`. A location that is not
   writable is refused at run time with the environment variable to set, not by policy: the same binary works where it can
   write.
-- `<binary>.update.json` next to the written binary records `current`, `previous`, `updatedAt` and `releaseUrl`, so an
-  operator or agent can see what ran and what a rollback restores.
+- `<binary>.update.json` next to the written binary records `current`, `previous`, their `sha256` and release URLs, and
+  `updatedAt`, so an operator or agent can see what ran and what a rollback restores. A state whose `sha256` does not match
+  the binary is ignored by `Apply`, `Rollback` and `Prefer`.
+- Pseudo-versions (`0.0.0-…`, `…-yyyymmddhhmmss-hash`) and `+dirty` builds count as development builds. `Repo`
+  (`owner/name`), `TagPrefix` and `Binary` are required. Assets are named from the tag's exact version, so `teams/v1.2`
+  looks for `tms_1.2_…`.
+- Releases are read page by page (at most 10 pages of 100) until one matches. `GITHUB_TOKEN` or `GH_TOKEN` is sent to
+  the API, never to asset downloads, to lift rate limits.
+- Downloads and redirects must be https. Connections, headers and idle body reads have deadlines instead of one flat
+  timeout, so a 128 MiB archive over a slow link works while a stalled one fails after 30 seconds.
+- The checksum guards against corruption, not against a compromised release: the checksums file comes from the same
+  release as the archive, and there are no signatures. Trust in the release is trust in the repository.
 
 ### Command
 
@@ -120,7 +137,10 @@ docker run -v tms-bin:/data/bin -e TMS_UPDATE_DIR=/data/bin -e TMS_ALLOW_UPDATE=
 
 The first `Apply` writes the new binary and `tms.previous` (a copy of the image's binary) to the volume. `update.Prefer(cfg)`,
 called first in `main`, runs `exec` on `<dir>/<binary>` when the version in its state file is newer than the running
-version; `<PROGRAM>_UPDATE_REEXEC` guards against loops. After a rollback the state file names the restored version, and `Prefer` runs it only while it is
+version, within `<PROGRAM>_UPDATE_MAX`, and the directory and file belong to the current user, are not group or world
+writable, and the file matches the recorded `sha256`; `<PROGRAM>_UPDATE_REEXEC` guards against loops and `Run` removes it
+from the re-executed program's environment. `Run` prints a note to stderr when the exec fails and carries on with the
+installed binary. After a rollback the state file names the restored version, and `Prefer` runs it only while it is
 still newer than the image's binary. Deleting the volume returns to the image. The program is still the old
 version until the process restarts, which in a container means the gateway reconnects or the container restarts.
 

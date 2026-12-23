@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -15,7 +14,12 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const defaultHTTPAddr = "127.0.0.1:8765"
+const (
+	defaultHTTPAddr      = "127.0.0.1:8765"
+	defaultMinTokenBytes = 16
+	defaultMaxBodyBytes  = 1 << 20
+	maxHeaderBytes       = 64 << 10
+)
 
 type HTTPOptions struct {
 	Addr           string
@@ -23,10 +27,14 @@ type HTTPOptions struct {
 	TokenFileEnv   string
 	HealthPath     string
 	SessionTimeout time.Duration
+
+	AllowNonLoopback    bool
+	MinTokenLength      int
+	MaxRequestBodyBytes int64
 }
 
 func (s *Server) HTTPHandler(options HTTPOptions) (http.Handler, error) {
-	token, err := loadBearerToken(options.TokenEnv, options.TokenFileEnv)
+	token, err := s.loadBearerToken(options)
 	if err != nil {
 		return nil, err
 	}
@@ -38,11 +46,16 @@ func (s *Server) HTTPHandler(options HTTPOptions) (http.Handler, error) {
 	if sessionTimeout <= 0 {
 		sessionTimeout = 30 * time.Minute
 	}
+	maxBody := options.MaxRequestBodyBytes
+	if maxBody == 0 {
+		maxBody = defaultMaxBodyBytes
+	}
 	streamable := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
 		return s.server
 	}, &sdk.StreamableHTTPOptions{
-		JSONResponse:   true,
-		SessionTimeout: sessionTimeout,
+		JSONResponse:        true,
+		SessionTimeout:      sessionTimeout,
+		MaxRequestBodyBytes: maxBody,
 	})
 	verify := func(_ context.Context, presented string, _ *http.Request) (*auth.TokenInfo, error) {
 		if subtle.ConstantTimeCompare([]byte(presented), []byte(token)) != 1 {
@@ -52,7 +65,7 @@ func (s *Server) HTTPHandler(options HTTPOptions) (http.Handler, error) {
 	}
 	authenticated := auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{
 		AllowMissingExpiration: true,
-	})(streamable)
+	})(http.NewCrossOriginProtection().Handler(streamable))
 	mux := http.NewServeMux()
 	mux.HandleFunc(healthPath, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -78,6 +91,9 @@ func (s *Server) ServeHTTP(ctx context.Context, options HTTPOptions) error {
 	if strings.HasPrefix(address, ":") {
 		address = "127.0.0.1" + address
 	}
+	if !options.AllowNonLoopback && !loopbackAddress(address) {
+		return fmt.Errorf("refusing to listen on %q: it is not a loopback address; set AllowNonLoopback to serve beyond this machine", address)
+	}
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		return err
@@ -85,6 +101,9 @@ func (s *Server) ServeHTTP(ctx context.Context, options HTTPOptions) error {
 	server := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    maxHeaderBytes,
 	}
 	result := make(chan error, 1)
 	go func() {
@@ -109,28 +128,4 @@ func (s *Server) ServeHTTP(ctx context.Context, options HTTPOptions) error {
 		}
 		return serveErr
 	}
-}
-
-func loadBearerToken(tokenEnv, tokenFileEnv string) (string, error) {
-	if strings.TrimSpace(tokenEnv) == "" {
-		return "", errors.New("HTTP mode requires a token environment variable")
-	}
-	if value := strings.TrimSpace(os.Getenv(tokenEnv)); value != "" {
-		return value, nil
-	}
-	if strings.TrimSpace(tokenFileEnv) != "" {
-		if path := strings.TrimSpace(os.Getenv(tokenFileEnv)); path != "" {
-			data, err := os.ReadFile(path)
-			if err != nil {
-				return "", fmt.Errorf("read bearer token from %s: %w", tokenFileEnv, err)
-			}
-			if value := strings.TrimSpace(string(data)); value != "" {
-				return value, nil
-			}
-		}
-	}
-	if strings.TrimSpace(tokenFileEnv) != "" {
-		return "", fmt.Errorf("HTTP mode requires %s or %s", tokenEnv, tokenFileEnv)
-	}
-	return "", fmt.Errorf("HTTP mode requires %s", tokenEnv)
 }

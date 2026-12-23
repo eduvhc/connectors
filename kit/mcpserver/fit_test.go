@@ -39,3 +39,36 @@ func TestLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestFitByDropsFromChosenEnd(t *testing.T) {
+	items := []string{"aaaaaa", "bbbbbb", "cccccc", "dddddd", "eeeeee"}
+	build := func(kept []string, truncated bool) page { return page{Items: kept, Truncated: truncated} }
+	if got := mcpserver.FitBy(items, 50, mcpserver.DropFront, build); !got.Truncated || got.Items[len(got.Items)-1] != "eeeeee" || len(got.Items) != 2 {
+		t.Fatalf("front = %+v", got)
+	}
+	if got := mcpserver.FitBy(items, 50, mcpserver.DropBack, build); !got.Truncated || got.Items[0] != "aaaaaa" || len(got.Items) != 2 {
+		t.Fatalf("back = %+v", got)
+	}
+}
+
+func TestFitIsNotQuadratic(t *testing.T) {
+	items := make([]string, 20000)
+	for index := range items {
+		items[index] = "xxxxxxxx"
+	}
+	calls := 0
+	build := func(kept []string, truncated bool) page {
+		calls++
+		return page{Items: kept, Truncated: truncated}
+	}
+	got := mcpserver.Fit(items, 1000, false, build)
+	if len(got.Items) == 0 || calls > 40 {
+		t.Fatalf("items = %d, builds = %d", len(got.Items), calls)
+	}
+}
+
+func TestLimitClampsFallbackToMaximum(t *testing.T) {
+	if got := mcpserver.Limit(0, 100, 25); got != 25 {
+		t.Fatalf("Limit = %d", got)
+	}
+}

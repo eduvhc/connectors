@@ -74,7 +74,7 @@ func Main(version string, args []string, out, err io.Writer) int {
 }
 
 func (a *App) usage(w io.Writer) {
-	fmt.Fprintln(w, "usage: tms login|auth status|chats|channels|messages|calendar|presence status|run|health|events|people find|sync|cache status|cache clear|mcp|update|version")
+	fmt.Fprintln(w, "usage: tms login|auth status|chats|channels|messages|calendar|presence status|run|health|events|people find|sync|cache status|cache clear|cache prune|mcp|update|version")
 }
 
 func (a *App) loginCommand(ctx context.Context) int {

@@ -11,10 +11,11 @@ type Asset struct {
 }
 
 type Release struct {
-	Version string
-	Tag     string
-	URL     string
-	Assets  []Asset
+	Version      string
+	AssetVersion string
+	Tag          string
+	URL          string
+	Assets       []Asset
 }
 
 func findAsset(release Release, name string) (Asset, error) {

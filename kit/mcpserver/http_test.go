@@ -20,7 +20,7 @@ func TestHTTPBearerTokenAndHealth(t *testing.T) {
 		t.Fatal("expected missing token error")
 	}
 
-	t.Setenv("TEST_MCP_TOKEN", "secret-token")
+	t.Setenv("TEST_MCP_TOKEN", "secret-token-for-tests")
 	handler, err := server.HTTPHandler(mcpserver.HTTPOptions{TokenEnv: "TEST_MCP_TOKEN"})
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +55,7 @@ func TestHTTPBearerTokenAndHealth(t *testing.T) {
 	}
 
 	path := t.TempDir() + "/token"
-	if err := os.WriteFile(path, []byte("file-token\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("file-token-for-tests\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("TEST_MCP_TOKEN", "")
@@ -68,7 +68,7 @@ func TestHTTPBearerTokenAndHealth(t *testing.T) {
 func TestHTTPTokenFromFileAuthorizes(t *testing.T) {
 	server := newTestServer(t, mcpserver.Options{})
 	path := t.TempDir() + "/token"
-	if err := os.WriteFile(path, []byte("file-token\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("file-token-for-tests\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("TEST_MCP_TOKEN", "")
@@ -82,7 +82,7 @@ func TestHTTPTokenFromFileAuthorizes(t *testing.T) {
 	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1"}, nil)
 	session, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{
 		Endpoint:             httpServer.URL + "/mcp",
-		HTTPClient:           &http.Client{Transport: bearerTransport{token: "file-token"}},
+		HTTPClient:           &http.Client{Transport: bearerTransport{token: "file-token-for-tests"}},
 		DisableStandaloneSSE: true,
 	}, nil)
 	if err != nil {

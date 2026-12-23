@@ -25,19 +25,31 @@ type fakeBackend struct {
 	conversationCalls  int
 	peopleCalls        int
 	resolveCalls       int
+	loginErr           error
+	loginText          string
+	auth               client.AuthStatus
+	channels           []client.Channel
+	events             []client.CalendarEvent
+	presence           *client.PresenceStatus
+	readErr            error
 }
 
-func (f *fakeBackend) Login(context.Context, io.Writer) error       { return nil }
-func (f *fakeBackend) AuthStatus(context.Context) client.AuthStatus { return client.AuthStatus{} }
+func (f *fakeBackend) Login(_ context.Context, output io.Writer) error {
+	io.WriteString(output, f.loginText)
+	return f.loginErr
+}
+func (f *fakeBackend) AuthStatus(context.Context) client.AuthStatus { return f.auth }
 func (f *fakeBackend) Chats(context.Context, int) ([]client.Conversation, error) {
 	f.chatCalls++
-	return f.chats, nil
+	return f.chats, f.readErr
 }
 func (f *fakeBackend) Conversations(context.Context, int) ([]client.Conversation, error) {
 	f.conversationCalls++
 	return f.conversations, nil
 }
-func (f *fakeBackend) Channels(context.Context) ([]client.Channel, error) { return nil, nil }
+func (f *fakeBackend) Channels(context.Context) ([]client.Channel, error) {
+	return f.channels, f.readErr
+}
 func (f *fakeBackend) Messages(context.Context, string, client.MessageOptions) ([]client.Message, error) {
 	return nil, nil
 }
@@ -54,9 +66,11 @@ func (f *fakeBackend) QueryMessages(_ context.Context, conversationID string, qu
 	return f.result, nil
 }
 func (f *fakeBackend) Calendar(context.Context, client.CalendarOptions) ([]client.CalendarEvent, error) {
-	return nil, nil
+	return f.events, f.readErr
 }
-func (f *fakeBackend) Presence(context.Context) (*client.PresenceStatus, error) { return nil, nil }
+func (f *fakeBackend) Presence(context.Context) (*client.PresenceStatus, error) {
+	return f.presence, f.readErr
+}
 func (f *fakeBackend) SearchPeople(context.Context, string) ([]client.Person, error) {
 	f.peopleCalls++
 	return f.people, nil

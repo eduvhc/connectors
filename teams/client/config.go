@@ -131,21 +131,9 @@ func (c Config) withDefaults() Config {
 	if c.Diagnostics == nil {
 		c.Diagnostics = os.Stderr
 	}
-	if c.RequestDelay == 0 {
-		c.RequestDelay = d.RequestDelay
-	}
-	if c.RequestJitter == 0 {
-		c.RequestJitter = d.RequestJitter
-	}
-	if !c.DebugHTTP {
-		c.DebugHTTP = d.DebugHTTP
-	}
 	c.Identity = c.Identity.withDefaults()
 	if c.Now == nil {
 		c.Now = time.Now
-	}
-	if c.Sleep == nil {
-		c.Sleep = time.Sleep
 	}
 	if c.MaxResponseBytes <= 0 {
 		c.MaxResponseBytes = DefaultMaxResponse

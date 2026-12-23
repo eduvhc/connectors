@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -127,5 +128,45 @@ func TestWritePrivateFile(t *testing.T) {
 	}
 	if len(entries) != 1 || entries[0].Name() != "secret.json" {
 		t.Fatalf("leftover files: %#v", entries)
+	}
+}
+
+func TestParseWhenUsesLocationForTodayAndTomorrow(t *testing.T) {
+	location := time.FixedZone("east", 12*3600)
+	now := time.Date(2026, 1, 1, 20, 0, 0, 0, time.UTC)
+	today, err := ParseWhen("today", location, now)
+	if err != nil || today.Day() != 2 {
+		t.Fatalf("today = %v, %v", today, err)
+	}
+	tomorrow, err := ParseWhen("tomorrow", location, now)
+	if err != nil || tomorrow.Day() != 3 {
+		t.Fatalf("tomorrow = %v, %v", tomorrow, err)
+	}
+}
+
+func TestOneLineSmallMax(t *testing.T) {
+	for _, max := range []int{-1, 0, 1} {
+		got := OneLine("hello world", max)
+		if max <= 0 && got != "" {
+			t.Fatalf("max %d = %q", max, got)
+		}
+		if max == 1 && got != "…" {
+			t.Fatalf("max 1 = %q", got)
+		}
+	}
+}
+
+func TestReorderFlagsEdgeCases(t *testing.T) {
+	values := map[string]bool{"n": true}
+	got := ReorderFlags([]string{"a", "-n", "-5", "--", "-x", "b"}, values)
+	want := []string{"-n", "-5", "--", "a", "-x", "b"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+	if got := ReorderFlags([]string{"-n", "1", "-5"}, values); !reflect.DeepEqual(got, []string{"-n", "1", "-5"}) {
+		t.Fatalf("negative positional: %v", got)
+	}
+	if got := ReorderFlags([]string{"a", "-n"}, values); !reflect.DeepEqual(got, []string{"-n", "a"}) {
+		t.Fatalf("trailing value flag: %v", got)
 	}
 }

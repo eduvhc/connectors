@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"github.com/eduvhc/connectors/teams/client"
 )
@@ -24,6 +25,10 @@ type fakeStore struct {
 	closed             bool
 	upsertPeopleCount  int
 	upsertMessageCount int
+	pruneBefore        time.Time
+	pruneCalls         int
+	pruneReport        PruneReport
+	pruneErr           error
 }
 
 var _ Store = (*fakeStore)(nil)
@@ -141,4 +146,10 @@ func (s *fakeStore) Clear(_ context.Context, conversationID string) error {
 func (s *fakeStore) Close() error {
 	s.closed = true
 	return nil
+}
+
+func (s *fakeStore) Prune(_ context.Context, before time.Time) (PruneReport, error) {
+	s.pruneCalls++
+	s.pruneBefore = before
+	return s.pruneReport, s.pruneErr
 }

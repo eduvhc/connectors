@@ -15,7 +15,7 @@ func Enum(meter metric.Meter, name, label string, values []string, current func(
 		return ErrNoValues
 	}
 	known := append([]string(nil), values...)
-	_, err := meter.Int64ObservableGauge(name, append(options, metric.WithInt64Callback(
+	_, err := meter.Int64ObservableGauge(name, append(append([]metric.Int64ObservableGaugeOption(nil), options...), metric.WithInt64Callback(
 		func(_ context.Context, observer metric.Int64Observer) error {
 			now := current()
 			for _, value := range known {

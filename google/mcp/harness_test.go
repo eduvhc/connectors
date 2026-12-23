@@ -82,7 +82,7 @@ func newHarness(t *testing.T, responses map[string]func(fakeCall) string) (*fake
 	tools.now = func() time.Time { return time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC) }
 	server := mcpserver.New(mcpserver.Options{Name: "gmcp", Version: "test", ErrorText: ErrorText})
 	Register(server, tools)
-	t.Setenv("TEST_TOKEN", "token")
+	t.Setenv("TEST_TOKEN", "harness-token-0123")
 	handler, err := server.HTTPHandler(mcpserver.HTTPOptions{TokenEnv: "TEST_TOKEN"})
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +106,7 @@ type bearer struct{}
 
 func (bearer) RoundTrip(request *http.Request) (*http.Response, error) {
 	clone := request.Clone(request.Context())
-	clone.Header.Set("Authorization", "Bearer token")
+	clone.Header.Set("Authorization", "Bearer harness-token-0123")
 	return http.DefaultTransport.RoundTrip(clone)
 }
 

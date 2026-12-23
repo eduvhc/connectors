@@ -31,6 +31,7 @@ func TestGitHubSourceLatestAndDownload(t *testing.T) {
 	source := NewGitHubSource(testConfig(), "0.6.0")
 	source.apiBase = server.URL
 	source.client = server.Client()
+	source.allowHTTP = true
 
 	release, err := source.Latest(context.Background(), nil)
 	if err != nil {
@@ -63,7 +64,7 @@ func TestGitHubSourceFallbackURLAndOtherPrefix(t *testing.T) {
 	}))
 	defer server.Close()
 	source := NewGitHubSource(testConfig(), "0.6.0")
-	source.apiBase, source.client = server.URL, server.Client()
+	source.apiBase, source.client, source.allowHTTP = server.URL, server.Client(), true
 	release, err := source.Latest(context.Background(), nil)
 	if err != nil || release.URL != "https://github.com/eduvhc/connectors/releases/tag/teams/v0.7.0" {
 		t.Fatalf("release = %+v, %v", release, err)
@@ -71,7 +72,7 @@ func TestGitHubSourceFallbackURLAndOtherPrefix(t *testing.T) {
 	google := testConfig()
 	google.TagPrefix = "google/v"
 	other := NewGitHubSource(google, "0.6.0")
-	other.apiBase, other.client = server.URL, server.Client()
+	other.apiBase, other.client, other.allowHTTP = server.URL, server.Client(), true
 	if release, err := other.Latest(context.Background(), nil); err != nil || release.Version != "1.0.0" {
 		t.Fatalf("google release = %+v, %v", release, err)
 	}

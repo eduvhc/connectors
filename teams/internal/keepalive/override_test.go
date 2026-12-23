@@ -13,18 +13,18 @@ func intp(value int) *int { return &value }
 func TestApplyChangesOnlyWhatIsGiven(t *testing.T) {
 	now := at("2026-12-23", 10, 0)
 	current := testSchedule(t, "10")
-	next, through, err := apply(current, Request{From: "08:30", Until: "1800", SlackMinutes: intp(15)}, now)
+	next, through, err := apply(current, "", Request{From: "08:30", Until: "1800", SlackMinutes: intp(15)}, now)
 	if err != nil || through != "" {
 		t.Fatalf("Apply = %v %q", err, through)
 	}
 	if info := next.Info(); info.From != "08:30" || info.Until != "18:00" || info.SlackMinutes != 15 || len(info.Days) != 5 {
 		t.Fatalf("info = %+v", info)
 	}
-	kept, _, err := apply(current, Request{From: "0830"}, now)
+	kept, _, err := apply(current, "", Request{From: "0830"}, now)
 	if err != nil || kept.Until != current.Until || kept.Slack != 10 {
 		t.Fatalf("omitted fields must stay: %+v %v", kept.Info(), err)
 	}
-	none, _, err := apply(current, Request{SlackMinutes: intp(0)}, now)
+	none, _, err := apply(current, "", Request{SlackMinutes: intp(0)}, now)
 	if err != nil || none.Slack != 0 {
 		t.Fatalf("an explicit zero removes the randomness: %+v %v", none.Info(), err)
 	}
@@ -46,7 +46,7 @@ func TestApplyRejectsWhatCouldKeepYouOnlineAllNight(t *testing.T) {
 		"far through":     {Through: "2027-06-01"},
 		"bad through":     {Through: "tomorrow"},
 	} {
-		if _, _, err := apply(current, request, now); err == nil {
+		if _, _, err := apply(current, "", request, now); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}
 	}
@@ -84,5 +84,25 @@ func TestRequestDescribesTheLimitsItEnforces(t *testing.T) {
 		if !strings.Contains(field(name), strconv.Itoa(limit)) {
 			t.Errorf("%s does not mention %d: %q", name, limit, field(name))
 		}
+	}
+}
+
+func TestApplyKeepsAnEarlierThroughUnlessCleared(t *testing.T) {
+	now := at("2026-12-23", 10, 0)
+	current := testSchedule(t, "0")
+	through, err := resolveThrough(Request{From: "0830"}, "2026-12-30", now)
+	if err != nil || through != "2026-12-30" {
+		t.Fatalf("omitted through must carry over: %q %v", through, err)
+	}
+	through, err = resolveThrough(Request{Through: "2026-12-25"}, "2026-12-30", now)
+	if err != nil || through != "2026-12-25" {
+		t.Fatalf("a given through replaces: %q %v", through, err)
+	}
+	through, err = resolveThrough(Request{Through: "none"}, "2026-12-30", now)
+	if err != nil || through != "" {
+		t.Fatalf("none clears: %q %v", through, err)
+	}
+	if _, _, err := apply(current, "", Request{Through: "none"}, now); err != nil {
+		t.Fatal(err)
 	}
 }

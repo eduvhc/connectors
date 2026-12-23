@@ -1,6 +1,7 @@
 package update
 
 import (
+	"context"
 	"fmt"
 	"runtime"
 	"time"
@@ -14,6 +15,7 @@ type Updater struct {
 	source    Source
 	installer Installer
 	now       func() time.Time
+	smoke     func(ctx context.Context, binary []byte, args []string) error
 }
 
 type Option func(*Updater)
@@ -55,8 +57,13 @@ func (u *Updater) resolveTarget() (Target, error) {
 }
 
 func (u *Updater) updateCommand(method InstallMethod) string {
-	if method == InstallMise {
+	switch method {
+	case InstallMise:
 		return "mise upgrade github:" + u.cfg.Repo
+	case InstallHomebrew:
+		return "brew upgrade " + u.cfg.Binary
+	case InstallNix:
+		return "nix profile upgrade " + u.cfg.Binary
 	}
 	return ""
 }
@@ -77,7 +84,7 @@ func (u *Updater) refuse(target Target) error {
 	case InstallReadOnly:
 		return &ManagedInstallError{
 			Method: target.Method,
-			Hint:   fmt.Sprintf("set %s to a writable directory", u.cfg.EnvName(updateDirSuffix)),
+			Hint:   fmt.Sprintf("set %s to a writable directory", u.cfg.envName(updateDirSuffix)),
 		}
 	}
 	return &ManagedInstallError{Method: target.Method, Command: u.updateCommand(target.Method)}

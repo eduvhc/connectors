@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/eduvhc/connectors/kit/clock"
 )
 
 func WriteJSON(w io.Writer, value any) error {
@@ -22,7 +25,11 @@ func ReorderFlags(args []string, valueFlags map[string]bool) []string {
 	positionals := []string{}
 	for index := 0; index < len(args); index++ {
 		arg := args[index]
-		if strings.HasPrefix(arg, "-") && arg != "-" {
+		if arg == "--" {
+			positionals = append(positionals, args[index+1:]...)
+			return append(append(flags, "--"), positionals...)
+		}
+		if strings.HasPrefix(arg, "-") && arg != "-" && !isNegativeNumber(arg) {
 			flags = append(flags, arg)
 			name := strings.TrimLeft(arg, "-")
 			if strings.Contains(name, "=") {
@@ -39,13 +46,16 @@ func ReorderFlags(args []string, valueFlags map[string]bool) []string {
 	return append(flags, positionals...)
 }
 
+func isNegativeNumber(arg string) bool {
+	_, err := strconv.ParseFloat(arg, 64)
+	return err == nil && strings.HasPrefix(arg, "-")
+}
+
 func ParseWhen(value string, location *time.Location, now time.Time) (time.Time, error) {
 	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "", "today":
-		return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, location), nil
-	case "tomorrow":
-		next := now.AddDate(0, 0, 1)
-		return time.Date(next.Year(), next.Month(), next.Day(), 0, 0, 0, 0, location), nil
+	case "", "today", "tomorrow":
+		day, _ := clock.Day(value, location, now)
+		return day, nil
 	case "now":
 		return now, nil
 	}
@@ -63,6 +73,9 @@ func ParseWhen(value string, location *time.Location, now time.Time) (time.Time,
 func OneLine(value string, max int) string {
 	text := strings.Join(strings.Fields(value), " ")
 	runes := []rune(text)
+	if max <= 0 {
+		return ""
+	}
 	if len(runes) > max {
 		return string(runes[:max-1]) + "…"
 	}

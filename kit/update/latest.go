@@ -6,6 +6,9 @@ import (
 )
 
 func (u *Updater) latest(ctx context.Context) (Release, string, error) {
+	if err := u.cfg.validate(); err != nil {
+		return Release{}, "", err
+	}
 	accept, err := acceptUpTo(u.cfg.Max)
 	if err != nil {
 		return Release{}, "", err

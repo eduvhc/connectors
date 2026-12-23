@@ -1,11 +1,9 @@
 package keepalive
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sync"
 	"time"
 )
@@ -48,38 +46,30 @@ type Source struct {
 
 	mu      sync.Mutex
 	ignored string
+	cache   cachedOverride
+	reads   int
 }
 
 func NewSource(defaults Schedule, store *Store, events *Events) *Source {
 	return &Source{Default: defaults, Store: store, Events: events}
 }
 
-func (s *Source) overridePath() string {
-	return filepath.Join(s.Store.dir, overrideFile)
-}
-
 func (s *Source) active(now time.Time) (override, Schedule, bool) {
-	data, err := os.ReadFile(s.overridePath())
-	if err != nil {
+	loaded := s.load()
+	if !loaded.exists {
 		s.report("", now)
 		return override{}, Schedule{}, false
 	}
-	var stored override
-	if err := json.Unmarshal(data, &stored); err != nil {
-		s.report("it is not valid JSON", now)
-		return override{}, Schedule{}, false
-	}
-	if stored.expired(now) {
-		s.report("", now)
-		return override{}, Schedule{}, false
-	}
-	schedule, err := stored.Schedule()
-	if err != nil {
-		s.report(err.Error(), now)
+	if loaded.reason != "" {
+		s.report(loaded.reason, now)
 		return override{}, Schedule{}, false
 	}
 	s.report("", now)
-	return stored, schedule, true
+	if loaded.stored.expired(now) {
+		return override{}, Schedule{}, false
+	}
+	schedule, _ := loaded.stored.Schedule()
+	return loaded.stored, schedule, true
 }
 
 func (s *Source) report(reason string, now time.Time) {
@@ -130,7 +120,11 @@ func (s *Source) describe(now time.Time) View {
 func (s *Source) Set(request Request, now time.Time) (View, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next, through, err := apply(s.current(now), request, now)
+	current, stored := s.Default, ""
+	if active, schedule, ok := s.active(now); ok {
+		current, stored = schedule, active.Through
+	}
+	next, through, err := apply(current, stored, request, now)
 	if err != nil {
 		return View{}, &InvalidError{Message: err.Error()}
 	}
@@ -157,33 +151,6 @@ func (s *Source) record(event Event, now time.Time) {
 	if s.Events != nil {
 		s.Events.Record(event, now)
 	}
-}
-
-func (s *Source) write(stored override) error {
-	if err := os.MkdirAll(s.Store.dir, 0o700); err != nil {
-		return err
-	}
-	data, err := json.Marshal(stored)
-	if err != nil {
-		return err
-	}
-	temp, err := os.CreateTemp(s.Store.dir, overrideFile+".*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(temp.Name())
-	if _, err := temp.Write(data); err != nil {
-		temp.Close()
-		return err
-	}
-	if err := temp.Sync(); err != nil {
-		temp.Close()
-		return err
-	}
-	if err := temp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(temp.Name(), s.overridePath())
 }
 
 func describeChange(info Info) string {

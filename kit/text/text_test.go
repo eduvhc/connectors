@@ -2,6 +2,7 @@ package text_test
 
 import (
 	"testing"
+	"unicode/utf8"
 
 	"github.com/eduvhc/connectors/kit/text"
 )
@@ -42,5 +43,21 @@ func TestStripQuoted(t *testing.T) {
 	}
 	if got := text.StripQuoted("Hi\n--\nEduardo"); got != "Hi" {
 		t.Fatalf("StripQuoted signature = %q", got)
+	}
+}
+
+func TestCutBytesNeverExceedsTinyLimits(t *testing.T) {
+	for limit := -1; limit < 6; limit++ {
+		got, cut := text.CutBytes("éééé", limit)
+		if !cut || len(got) > max(limit, 0) || !utf8.ValidString(got) {
+			t.Fatalf("limit %d = %q %v", limit, got, cut)
+		}
+	}
+}
+
+func TestFromHTMLKeepsHeaderAndHeadlineText(t *testing.T) {
+	got := text.FromHTML("<header>Top</header><headline>Big</headline><head><title>x</title></head><p>a&nbsp;b</p>")
+	if got != "TopBig\na b" {
+		t.Fatalf("FromHTML = %q", got)
 	}
 }

@@ -29,17 +29,17 @@ func (s *Store) UpsertMessages(ctx context.Context, conversationID string, messa
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO messages
 			(id, conversation_id, root_message_id, sender_mri, sender_name, time_utc,
-			 content_html, content_text, content_type, message_type, sequence_id, fetched_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			 content_text, content_type, message_type, sequence_id, fetched_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(id) DO UPDATE SET
 			 conversation_id=excluded.conversation_id, root_message_id=excluded.root_message_id,
 			 sender_mri=excluded.sender_mri, sender_name=excluded.sender_name,
-			 time_utc=excluded.time_utc, content_html=excluded.content_html,
+			 time_utc=excluded.time_utc,
 			 content_text=excluded.content_text, content_type=excluded.content_type,
 			 message_type=excluded.message_type, sequence_id=excluded.sequence_id,
 			 fetched_at=excluded.fetched_at`,
 			message.ID, conversation, message.RootMessageID, message.Sender, message.SenderName,
-			message.Time, message.Content, message.Text, message.ContentType, message.MessageType,
+			message.Time, message.Text, message.ContentType, message.MessageType,
 			message.SequenceID, now)
 		if err != nil {
 			return err
@@ -54,7 +54,7 @@ func (s *Store) Messages(ctx context.Context, query app.MessageQuery) ([]client.
 		limit = defaultQueryLimit
 	}
 	statement := `SELECT id, conversation_id, root_message_id, sender_mri, sender_name, time_utc,
-		content_html, content_text, content_type, message_type, sequence_id FROM messages`
+		content_text, content_type, message_type, sequence_id FROM messages`
 	conditions := []string{}
 	args := []any{}
 	if query.ConversationID != "" {
@@ -83,7 +83,7 @@ func (s *Store) Messages(ctx context.Context, query app.MessageQuery) ([]client.
 	for rows.Next() {
 		var message client.Message
 		if err := rows.Scan(&message.ID, &message.ConversationID, &message.RootMessageID,
-			&message.Sender, &message.SenderName, &message.Time, &message.Content, &message.Text,
+			&message.Sender, &message.SenderName, &message.Time, &message.Text,
 			&message.ContentType, &message.MessageType, &message.SequenceID); err != nil {
 			return nil, err
 		}

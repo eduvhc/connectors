@@ -16,12 +16,17 @@ import (
 
 const defaultMaxResultBytes = 16 << 10
 
+// MaxResultBytes bounds the JSON a handler returns. The SDK sends that JSON as
+// structuredContent and again as escaped text, so MaxWireBytes, when positive,
+// bounds the whole encoded CallToolResult; ToolCall.ResultBytes is always the
+// wire size.
 type Options struct {
 	Name           string
 	Version        string
 	Instructions   string
 	Logger         *slog.Logger
 	MaxResultBytes int
+	MaxWireBytes   int
 	ErrorText      func(error) string
 	Observe        func(context.Context, ToolCall)
 	Update         *update.Config
@@ -44,18 +49,6 @@ type ToolCall struct {
 
 type Handler[In, Out any] func(context.Context, In) (Out, error)
 
-type Fault struct {
-	Message string
-}
-
-func (f Fault) Error() string {
-	return f.Message
-}
-
-func Faultf(format string, args ...any) error {
-	return Fault{Message: fmt.Sprintf(format, args...)}
-}
-
 type Server struct {
 	options Options
 	server  *sdk.Server
@@ -73,9 +66,6 @@ func New(options Options) *Server {
 	}
 	if options.MaxResultBytes == 0 {
 		options.MaxResultBytes = defaultMaxResultBytes
-	}
-	if options.ErrorText == nil {
-		options.ErrorText = func(err error) string { return err.Error() }
 	}
 	server := &Server{
 		options: options,
@@ -98,17 +88,13 @@ func New(options Options) *Server {
 func AddTool[In, Out any](s *Server, spec ToolSpec, handler Handler[In, Out]) {
 	inputType := reflect.TypeOf((*In)(nil)).Elem()
 	s.mu.Lock()
-	replaced := false
-	for index := range s.tools {
-		if s.tools[index].Name == spec.Name {
-			s.tools[index] = spec
-			replaced = true
-			break
+	for _, existing := range s.tools {
+		if existing.Name == spec.Name {
+			s.mu.Unlock()
+			panic(fmt.Sprintf("mcpserver: duplicate tool %q", spec.Name))
 		}
 	}
-	if !replaced {
-		s.tools = append(s.tools, spec)
-	}
+	s.tools = append(s.tools, spec)
 	s.inputs[spec.Name] = inputType
 	s.mu.Unlock()
 
@@ -128,16 +114,22 @@ func AddTool[In, Out any](s *Server, spec ToolSpec, handler Handler[In, Out]) {
 		out, err := handler(ctx, input)
 		if err != nil {
 			var zero Out
-			return nil, zero, errors.New(s.safeError(err))
+			return nil, zero, errors.New(s.safeError(spec.Name, err))
 		}
 		encoded, err := json.Marshal(out)
 		if err != nil {
 			var zero Out
 			return nil, zero, errors.New("could not encode result")
 		}
-		if s.options.MaxResultBytes > 0 && len(encoded) > s.options.MaxResultBytes {
+		if limit := s.options.MaxResultBytes; limit > 0 && len(encoded) > limit {
 			var zero Out
-			return nil, zero, fmt.Errorf("result is %d bytes, over the %d byte limit; narrow the request", len(encoded), s.options.MaxResultBytes)
+			return nil, zero, fmt.Errorf("result is %d bytes, over the %d byte limit; narrow the request", len(encoded), limit)
+		}
+		if limit := s.options.MaxWireBytes; limit > 0 {
+			if wire := wireSize(encoded); wire > limit {
+				var zero Out
+				return nil, zero, fmt.Errorf("result is %d bytes on the wire, over the %d byte limit; narrow the request", wire, limit)
+			}
 		}
 		return nil, out, nil
 	}
@@ -148,14 +140,6 @@ func (s *Server) Tools() []ToolSpec {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return append([]ToolSpec(nil), s.tools...)
-}
-
-func (s *Server) safeError(err error) string {
-	var fault Fault
-	if errors.As(err, &fault) {
-		return fault.Message
-	}
-	return s.options.ErrorText(err)
 }
 
 func (s *Server) observe(ctx context.Context, call ToolCall) {

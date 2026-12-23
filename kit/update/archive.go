@@ -17,7 +17,7 @@ func extractBinary(archive []byte, binary string) ([]byte, error) {
 		return nil, fmt.Errorf("read archive: %w", err)
 	}
 	defer reader.Close()
-	tarReader := tar.NewReader(reader)
+	tarReader := tar.NewReader(&cappedReader{reader: reader, left: maxExpandedSize})
 	for {
 		header, err := tarReader.Next()
 		if errors.Is(err, io.EOF) {
@@ -49,4 +49,21 @@ func extractBinary(archive []byte, binary string) ([]byte, error) {
 		return data, nil
 	}
 	return nil, fmt.Errorf("binary %q not found in archive", binary)
+}
+
+type cappedReader struct {
+	reader io.Reader
+	left   int64
+}
+
+func (c *cappedReader) Read(p []byte) (int, error) {
+	if c.left <= 0 {
+		return 0, errors.New("archive expands beyond the size limit")
+	}
+	if int64(len(p)) > c.left {
+		p = p[:c.left]
+	}
+	count, err := c.reader.Read(p)
+	c.left -= int64(count)
+	return count, err
 }

@@ -22,12 +22,15 @@ func tokenExpiry(now time.Time, expiresIn int64, fallback time.Duration) float64
 }
 
 func (s *Session) accessToken(ctx context.Context, resource string) (string, error) {
-	lock, err := s.lock()
+	lock, err := s.lock(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer unlock(lock)
-	doc := s.loadTokenLocked()
+	doc, err := s.loadTokenLocked()
+	if err != nil {
+		return "", err
+	}
 	if doc.RefreshToken == "" {
 		return "", &AuthError{Reason: "tms is not signed in: run 'tms login' with the same TMS_DATA_DIR"}
 	}
@@ -78,9 +81,7 @@ func (s *Session) accessToken(ctx context.Context, resource string) (string, err
 		AccessToken: response.AccessToken,
 		ExpiresAt:   tokenExpiry(now, response.ExpiresIn, defaultTokenLifetime),
 	}
-	if err := s.saveToken(doc); err != nil {
-		return "", err
-	}
+	s.saveRotated(ctx, doc)
 	return response.AccessToken, nil
 }
 
@@ -91,7 +92,11 @@ type skypeSession struct {
 }
 
 func (s *Session) skypeSession(ctx context.Context) (*skypeSession, error) {
-	if cached := s.cachedSkypeSession(); cached != nil {
+	cached, err := s.cachedSkypeSession(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if cached != nil {
 		return cached, nil
 	}
 	spacesToken, err := s.accessToken(ctx, AudienceSpaces)
@@ -129,7 +134,7 @@ func (s *Session) skypeSession(ctx context.Context) (*skypeSession, error) {
 		Region:     response.Region,
 		ChatBase:   strings.TrimRight(chatBase, "/"),
 	}
-	err = s.updateToken(func(doc *TokenDocument) error {
+	err = s.updateToken(ctx, func(doc *TokenDocument) error {
 		doc.SkypeSession = &CachedSkypeSession{
 			SkypeToken: session.SkypeToken,
 			ExpiresAt:  tokenExpiry(now, response.Tokens.ExpiresIn, defaultSkypeLifetime),
@@ -144,25 +149,20 @@ func (s *Session) skypeSession(ctx context.Context) (*skypeSession, error) {
 	return session, nil
 }
 
-func (s *Session) cachedSkypeSession() *skypeSession {
-	doc := s.loadToken()
+func (s *Session) cachedSkypeSession(ctx context.Context) (*skypeSession, error) {
+	doc, err := s.loadToken(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if doc.SkypeSession == nil || doc.SkypeSession.SkypeToken == "" || doc.SkypeSession.ChatBase == "" {
-		return nil
+		return nil, nil
 	}
 	if doc.SkypeSession.ExpiresAt <= float64(s.cfg.Now().Unix()+DefaultMargin) {
-		return nil
+		return nil, nil
 	}
 	return &skypeSession{
 		SkypeToken: doc.SkypeSession.SkypeToken,
 		Region:     doc.SkypeSession.Region,
 		ChatBase:   doc.SkypeSession.ChatBase,
-	}
-}
-
-func (s *Session) graphGet(ctx context.Context, target string) ([]byte, error) {
-	token, err := s.accessToken(ctx, AudienceGraph)
-	if err != nil {
-		return nil, err
-	}
-	return s.getWithRetry(ctx, target, s.cfg.Identity.graphHeaders(token, s.cfg.TimeZone))
+	}, nil
 }

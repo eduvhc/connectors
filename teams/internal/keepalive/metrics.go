@@ -49,12 +49,12 @@ func NewMetrics(meter metric.Meter, schedule ScheduleSource, now func() time.Tim
 		return nil, nil, err
 	}
 	transitions, err := meter.Int64Counter("presence.transitions",
-		metric.WithDescription("Changes of what colleagues see"))
+		metric.WithDescription("Changes of what colleagues see"), metric.WithUnit("{transition}"))
 	if err != nil {
 		return nil, nil, err
 	}
 	ticks, err := meter.Int64Counter("presence.ticks",
-		metric.WithDescription("Rounds of the presence loop"))
+		metric.WithDescription("Rounds of the presence loop"), metric.WithUnit("{tick}"))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -97,7 +97,7 @@ func (g *Gauges) register(meter metric.Meter) error {
 		read func(State) int64
 	}{
 		{"presence.state.since", "s", func(s State) int64 { return s.CategorySince }},
-		{"presence.consecutive.failures", "", func(s State) int64 { return int64(s.Failures) }},
+		{"presence.consecutive.failures", "{failure}", func(s State) int64 { return int64(s.Failures) }},
 		{"presence.last.success", "s", func(s State) int64 { return s.LastSuccess }},
 	} {
 		read := gauge.read
@@ -109,16 +109,17 @@ func (g *Gauges) register(meter metric.Meter) error {
 			return err
 		}
 	}
-	_, err := meter.Int64ObservableGauge("presence.working.hours", metric.WithInt64Callback(
-		func(_ context.Context, observer metric.Int64Observer) error {
-			now := g.now()
-			if g.schedule.Current(now).Inside(now) {
-				observer.Observe(1)
-			} else {
-				observer.Observe(0)
-			}
-			return nil
-		}))
+	_, err := meter.Int64ObservableGauge("presence.working.hours",
+		metric.WithDescription("1 inside today's working hours, 0 outside"), metric.WithUnit("{1}"), metric.WithInt64Callback(
+			func(_ context.Context, observer metric.Int64Observer) error {
+				now := g.now()
+				if g.schedule.Current(now).Inside(now) {
+					observer.Observe(1)
+				} else {
+					observer.Observe(0)
+				}
+				return nil
+			}))
 	return err
 }
 

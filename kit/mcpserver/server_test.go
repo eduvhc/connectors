@@ -12,7 +12,7 @@ import (
 
 func TestToolsAreReadOnlyAndTyped(t *testing.T) {
 	server := newTestServer(t, mcpserver.Options{})
-	session := connectHTTP(t, server, "secret-token")
+	session := connectHTTP(t, server, "secret-token-for-tests")
 	ctx := context.Background()
 	listed, err := session.ListTools(ctx, nil)
 	if err != nil {
@@ -49,7 +49,7 @@ func TestToolsAreReadOnlyAndTyped(t *testing.T) {
 		{"integer", map[string]any{"limit": 10, "name": "a"}, 10},
 		{"numeric string", map[string]any{"limit": "10", "name": "a"}, 10},
 		{"base ten string", map[string]any{"limit": "10.0", "name": "a"}, 10},
-		{"float", map[string]any{"limit": 7.6, "name": "a"}, 8},
+		{"whole float", map[string]any{"limit": 7.0, "name": "a"}, 7},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "echo", Arguments: test.arguments})
@@ -89,7 +89,7 @@ func TestWriteToolAnnotations(t *testing.T) {
 	mcpserver.AddTool(server, mcpserver.ToolSpec{Name: "read", Description: "Read.", Destructive: true}, func(context.Context, struct{}) (struct{}, error) {
 		return struct{}{}, nil
 	})
-	session := connectHTTP(t, server, "secret-token")
+	session := connectHTTP(t, server, "secret-token-for-tests")
 	listed, err := session.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)

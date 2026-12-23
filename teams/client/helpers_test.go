@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -21,6 +22,7 @@ type testMicrosoft struct {
 	seen       []string
 	headers    []http.Header
 	handler    http.Handler
+	refreshes  []string
 }
 
 func (m *testMicrosoft) setHandler(handler http.Handler) {
@@ -50,6 +52,9 @@ func newTestMicrosoft(t *testing.T) *testMicrosoft {
 		case r.URL.Path == "/token":
 			m.tokenCalls.Add(1)
 			r.ParseForm()
+			m.methods.Lock()
+			m.refreshes = append(m.refreshes, r.Form.Get("refresh_token"))
+			m.methods.Unlock()
 			if r.Form.Get("grant_type") != "refresh_token" {
 				http.Error(w, "bad grant", http.StatusBadRequest)
 				return
@@ -115,4 +120,12 @@ func testConfig(m *testMicrosoft) Config {
 		Now:       func() time.Time { return time.Unix(1000, 0) },
 		Sleep:     func(time.Duration) {},
 	}
+}
+
+func tokenOf(s *Session) TokenDocument {
+	doc, err := s.loadToken(context.Background())
+	if err != nil {
+		panic(err)
+	}
+	return doc
 }

@@ -40,7 +40,7 @@ func NewScheduleServer(options ScheduleOptions) *mcpserver.Server {
 	}, tools.schedule)
 	mcpserver.AddTool(server, mcpserver.ToolSpec{
 		Name:        "schedule_set",
-		Description: "Change when Teams presence is kept Online, from now on. Give from and until as HH:MM, slack_minutes for the random minutes added before the start and after the end each day (0 to 60), days such as mon-fri, and optionally through as the last date, YYYY-MM-DD. Omitted fields keep their current value.",
+		Description: "Change when Teams presence is kept Online, from now on. Give from and until as HH:MM, slack_minutes for the random minutes added before the start and after the end each day (0 to 60), days such as mon-fri, and optionally through as the last date, YYYY-MM-DD. Omitted fields keep their current value, including an earlier through; through=none makes the hours permanent.",
 		Source:      "tms presence run",
 		Write:       true,
 	}, tools.set)

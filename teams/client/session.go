@@ -3,12 +3,20 @@ package client
 import (
 	"net/http"
 	"net/http/cookiejar"
+	"sync"
+	"time"
+
+	"github.com/eduvhc/connectors/kit/cliapp"
 )
 
 type Session struct {
 	cfg        Config
 	httpClient *http.Client
 	telemetry  *sessionTelemetry
+	writeFile  func(path string, data []byte) error
+	lockWait   time.Duration
+	pendingMu  sync.Mutex
+	pending    *TokenDocument
 }
 
 func NewSession(cfg Config) *Session {
@@ -24,5 +32,11 @@ func NewSession(cfg Config) *Session {
 			},
 		}
 	}
-	return &Session{cfg: cfg, httpClient: client, telemetry: currentSessionTelemetry()}
+	return &Session{
+		cfg:        cfg,
+		httpClient: client,
+		telemetry:  currentSessionTelemetry(),
+		writeFile:  cliapp.WritePrivateFile,
+		lockWait:   defaultLockWait,
+	}
 }

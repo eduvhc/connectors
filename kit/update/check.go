@@ -18,7 +18,6 @@ func (u *Updater) Check(ctx context.Context) (Result, error) {
 	if errors.Is(err, ErrDevBuild) {
 		result := u.base(u.version, target)
 		result.LatestVersion = latest
-		result.UpdateAvailable = true
 		result.ReleaseURL = release.URL
 		result.DevBuild = true
 		return result, nil
