@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/eduvhc/toolkit/text"
+
 	"github.com/eduvhc/tms/internal/app"
 	teams "github.com/eduvhc/tms/teams"
 	toolkitmcp "github.com/eduvhc/toolkit/mcp"
@@ -46,7 +48,7 @@ func (t *toolset) messages(ctx context.Context, input messagesInput) (messagesOu
 	defer closeFn()
 	readOptions := app.ReadOptions{Cached: input.Cached}
 	query := teams.MessageQuery{
-		Limit:      boundedLimit(input.Limit, 20, 50),
+		Limit:      toolkitmcp.Limit(input.Limit, 20, 50),
 		ThreadRoot: strings.TrimSpace(input.Thread),
 		ScanLimit:  teams.DefaultMessageScanLimit,
 	}
@@ -69,16 +71,16 @@ func (t *toolset) messages(ctx context.Context, input messagesInput) (messagesOu
 	items := make([]messageItem, 0, len(result.Messages))
 	clipped := false
 	for _, message := range result.Messages {
-		text := cleanMessageText(message.Text)
-		if shortened, wasClipped := clipText(text, maxMessageText); wasClipped {
-			text = shortened
+		body := text.StripQuoted(message.Text)
+		if shortened, wasClipped := text.CutBytes(body, maxMessageText); wasClipped {
+			body = shortened
 			clipped = true
 		}
 		items = append(items, messageItem{
 			ID:         message.ID,
 			Time:       formatMessageTime(message.Time, location),
 			SenderName: message.SenderName,
-			Text:       text,
+			Text:       body,
 			ReplyCount: message.ReplyCount,
 		})
 	}
@@ -117,39 +119,4 @@ func candidateSummary(candidates []teams.Person) string {
 		parts = append(parts, fmt.Sprintf("and %d more", len(candidates)-shown))
 	}
 	return strings.Join(parts, ", ")
-}
-
-func cleanMessageText(text string) string {
-	text = strings.ReplaceAll(text, "\r\n", "\n")
-	text = strings.ReplaceAll(text, "\r", "\n")
-	lines := strings.Split(text, "\n")
-	kept := make([]string, 0, len(lines))
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if isQuoteOrSignatureStart(trimmed) {
-			break
-		}
-		kept = append(kept, strings.TrimRight(line, " \t"))
-	}
-	for len(kept) > 1 && strings.TrimSpace(kept[len(kept)-1]) == "" {
-		kept = kept[:len(kept)-1]
-	}
-	return strings.TrimSpace(strings.Join(kept, "\n"))
-}
-
-func isQuoteOrSignatureStart(line string) bool {
-	if line == "" {
-		return false
-	}
-	if strings.HasPrefix(line, ">") {
-		return true
-	}
-	lower := strings.ToLower(line)
-	if lower == "--" || strings.HasPrefix(lower, "sent from my ") || strings.HasPrefix(lower, "get outlook for ") {
-		return true
-	}
-	if strings.HasPrefix(lower, "-----original message-----") || strings.HasPrefix(lower, "________________________________") {
-		return true
-	}
-	return strings.HasPrefix(lower, "on ") && strings.HasSuffix(lower, " wrote:")
 }

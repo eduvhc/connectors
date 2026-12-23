@@ -3,14 +3,14 @@ package teams
 import (
 	"context"
 	"encoding/json"
-	"html"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/eduvhc/toolkit/text"
 )
 
 type rawConversation struct {
@@ -281,7 +281,7 @@ func convertMessage(item rawMessage) Message {
 		RootMessageID:  item.RootMessageID,
 		Sender:         sender,
 		SenderName:     senderName,
-		Text:           htmlToText(item.Content),
+		Text:           text.FromHTML(item.Content),
 		Content:        item.Content,
 		ContentType:    item.ContentType,
 		MessageType:    item.MessageType,
@@ -361,29 +361,4 @@ func parseTimeString(value string) string {
 		return formatUnix(numeric)
 	}
 	return value
-}
-
-var (
-	htmlReply = regexp.MustCompile(`(?is)<blockquote[^>]*schema\.skype\.com/Reply.*?</blockquote>`)
-	htmlBreak = regexp.MustCompile(`(?i)<(br\s*/?|/p|/div|/li|/tr)>`)
-	htmlTag   = regexp.MustCompile(`(?s)<[^>]*>`)
-	htmlSpace = regexp.MustCompile(`[ \t\r\f\v]+`)
-)
-
-func htmlToText(content string) string {
-	if content == "" {
-		return ""
-	}
-	text := htmlReply.ReplaceAllString(content, "\n")
-	text = htmlBreak.ReplaceAllString(text, "\n")
-	text = htmlTag.ReplaceAllString(text, "")
-	text = html.UnescapeString(text)
-	text = strings.ReplaceAll(text, "\u00a0", " ")
-	var lines []string
-	for _, line := range strings.Split(text, "\n") {
-		if cleaned := strings.TrimSpace(htmlSpace.ReplaceAllString(line, " ")); cleaned != "" {
-			lines = append(lines, cleaned)
-		}
-	}
-	return strings.Join(lines, "\n")
 }

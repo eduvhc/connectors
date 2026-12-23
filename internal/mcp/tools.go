@@ -43,7 +43,7 @@ func (t *toolset) chats(ctx context.Context, input chatsInput) (chatsOutput, err
 		return chatsOutput{}, cacheError(err)
 	}
 	defer closeFn()
-	limit := boundedLimit(input.Limit, 10, 50)
+	limit := toolkitmcp.Limit(input.Limit, 10, 50)
 	conversations, err := service.Chats(ctx, limit, app.ReadOptions{Cached: input.Cached})
 	if err != nil {
 		return chatsOutput{}, err

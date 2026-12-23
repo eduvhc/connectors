@@ -447,7 +447,7 @@ func TestCalendarDefaultsCapsAndBody(t *testing.T) {
 		arguments map[string]any
 		want      string
 	}{
-		{map[string]any{"from": "yesterday"}, "today, tomorrow or YYYY-MM-DD"},
+		{map[string]any{"from": "next week"}, "today, tomorrow, yesterday or YYYY-MM-DD"},
 		{map[string]any{"days": 15}, "between 1 and 14"},
 		{map[string]any{"timezone": "Mars/Olympus"}, "IANA time zone"},
 	} {

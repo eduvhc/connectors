@@ -1,33 +1,19 @@
 package mcp
 
 import (
-	"os"
-	"strings"
 	"time"
+
+	"github.com/eduvhc/toolkit/clock"
 
 	teams "github.com/eduvhc/tms/teams"
 	toolkitmcp "github.com/eduvhc/toolkit/mcp"
 )
 
 func resolveZone(requested string, cfg teams.Config) (*time.Location, error) {
-	requested = strings.TrimSpace(requested)
-	if requested != "" {
-		location, err := time.LoadLocation(requested)
-		if err != nil {
-			return nil, toolkitmcp.Faultf("timezone must be an IANA time zone, got %q", requested)
-		}
-		return location, nil
+	location, err := clock.Zone(requested, cfg.TimeZone, "Europe/Lisbon")
+	if err != nil {
+		return nil, toolkitmcp.Faultf("%s", err.Error())
 	}
-	candidates := []string{strings.TrimPrefix(os.Getenv("TZ"), ":"), strings.TrimSpace(cfg.TimeZone)}
-	for _, candidate := range candidates {
-		if candidate == "" || candidate == "Local" {
-			continue
-		}
-		if location, err := time.LoadLocation(candidate); err == nil {
-			return location, nil
-		}
-	}
-	location, _ := time.LoadLocation("Europe/Lisbon")
 	return location, nil
 }
 
@@ -39,12 +25,5 @@ func configNow(cfg teams.Config) time.Time {
 }
 
 func formatMessageTime(value string, location *time.Location) string {
-	if value == "" || location == nil {
-		return value
-	}
-	parsed, err := time.Parse(time.RFC3339, value)
-	if err != nil {
-		return value
-	}
-	return parsed.In(location).Format(time.RFC3339)
+	return clock.Local(value, location, time.RFC3339)
 }

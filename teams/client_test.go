@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/eduvhc/toolkit/text"
 )
 
 func TestAuthStatus(t *testing.T) {
@@ -366,8 +368,8 @@ func TestHtmlToTextAndParseWhenSmoke(t *testing.T) {
 		`<blockquote itemscope="" itemtype="http://schema.skype.com/Reply" itemid="1"><strong itemprop="mri">Ana</strong><span itemprop="time">1</span><p itemprop="preview">Bom dia</p></blockquote><p>ficou bem</p>`: "ficou bem",
 	}
 	for input, expected := range cases {
-		if got := htmlToText(input); got != expected {
-			t.Fatalf("htmlToText(%q) = %q, want %q", input, got, expected)
+		if got := text.FromHTML(input); got != expected {
+			t.Fatalf("FromHTML(%q) = %q, want %q", input, got, expected)
 		}
 	}
 }

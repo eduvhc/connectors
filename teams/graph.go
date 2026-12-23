@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/eduvhc/toolkit/text"
 )
 
 type graphPage[T any] struct {
@@ -141,10 +143,10 @@ func (c *Client) Calendar(ctx context.Context, options CalendarOptions) ([]Calen
 				ShowAs:      event.ShowAs,
 				Response:    event.ResponseStatus.Response,
 				WebLink:     event.WebLink,
-				BodyPreview: htmlToText(event.BodyPreview),
+				BodyPreview: text.FromHTML(event.BodyPreview),
 			}
 			if options.IncludeBody {
-				converted.Body = htmlToText(event.Body.Content)
+				converted.Body = text.FromHTML(event.Body.Content)
 			}
 			if event.OnlineMeeting != nil && event.OnlineMeeting.JoinURL != "" {
 				converted.Online = true
