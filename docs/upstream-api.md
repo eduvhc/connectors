@@ -192,5 +192,6 @@ A presence session is a device endpoint plus activity reports:
 ## Compatibility notes
 
 - The chat service, `authz` and presence endpoints are Teams client APIs rather than a versioned public contract. Keep paths and response parsing in the `teams` package so upstream drift is fixed in one place.
+- `tms sync` uses the conversation and message endpoints above and adds no upstream endpoints. Cached reads (`--cached`) make no network calls; the local SQLite cache is an internal detail rather than an upstream contract.
 - Microsoft handles refresh-token lifetime, revocation and Conditional Access. If a refresh is rejected, the client returns an auth error and `tms auth status --json` reports `needsLogin: true`; `tms login` starts a new device-code sign-in.
 - The Teams client token carries Microsoft's pre-set Teams scopes. Access limits in this project are enforced by the typed SDK surface, not by the token alone.

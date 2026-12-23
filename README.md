@@ -41,28 +41,52 @@ go run ./cmd/tms login
 ```bash
 tms login
 tms auth status [--json]
-tms chats [--json] [-n 50]
+tms chats [--json] [-n 50] [--cached]
 tms channels [--json] [filter]
-tms messages [--json] <conversation> [-n 50] [--thread ROOT] [--from PERSON] [--scan-limit 1000]
-tms people find <query> [--json]
+tms messages [--json] <conversation> [-n 50] [--thread ROOT] [--from PERSON] [--scan-limit 1000] [--cached]
+tms people find <query> [--json] [--cached]
 tms calendar [--json] [--from today] [--days 7] [--timezone ZONE] [--limit 100]
 tms presence status [--json]
+tms sync [--json] [--conversation ID] [--limit 25] [--messages 50]
+tms cache status [--json]
+tms cache clear [--conversation ID] [--json]
 tms --version
 ```
 
-- `chats` — recent chats and channels; returns conversation IDs for `messages`.
+- `chats` — recent chats; returns conversation IDs for `messages`. Add `--cached` to read the local cache instead of Teams.
 - `channels` — teams and channels you can access; the optional argument filters by name.
-- `messages` — latest messages, oldest to newest, or replies under a channel post with `--thread`; accepts a Teams link as the conversation. Add `--from` with a name, email or MRI to see one person’s messages; duplicate names are refused with the matching people listed.
-- `people find` — directory candidates for a name, with email, title and MRI so an ambiguous name can be resolved deterministically.
+- `messages` — latest messages, oldest to newest, or replies under a channel post with `--thread`; accepts a Teams link as the conversation. Add `--from` with a name, email or MRI to see one person’s messages; duplicate names are refused with the matching people listed. `--cached` reads local cache only and resolves `--from` from cached people or an explicit MRI.
+- `people find` — directory candidates for a name, with email, title and MRI so an ambiguous name can be resolved deterministically. `--cached` searches cached senders only.
 - `calendar` — events for a window with join links, organizer, location and response fields.
 - `presence status` — current availability, activity, out-of-office and preferred status.
 - `auth status` — reports sign-in health and each service without printing credentials.
+- `sync` — explicitly copies recent conversations, messages and sender names into the local cache using read-only Teams calls. `--conversation` narrows to one chat or channel link/ID; `--limit` and `--messages` bound the work. A failed conversation is reported without stopping the rest, and the command exits 1 when any conversation failed.
+- `cache status` — shows the cache file path and row counts.
+- `cache clear` — deletes all cached rows, or one conversation’s rows and metadata, then compacts the database.
 
 Data goes to stdout and errors to stderr. Add `--json` for stable structured output.
 
+## Local cache
+
+Reads are remote by default and never write the cache. The cache is opt-in: run `tms sync` explicitly, then use `--cached` for offline or local reads.
+
+```bash
+tms sync --json
+tms chats --cached --json -n 20
+tms messages --cached --json <conversation> --from "Rui" -n 30
+tms people find "Rui" --cached --json
+```
+
+The cache is SQLite at `TMS_CACHE_DIR/cache.db`, or `<data dir>/cache/cache.db` by default (`~/.local/state/tms/cache/cache.db`). It stores chat/channel metadata, messages, people extracted from message senders and per-conversation sync state; internal notification threads are skipped. Attachments and photos are not cached yet.
+
+- Sync upserts messages and conversations by ID, so repeated runs are safe and edited messages replace cached rows.
+- `--cached` performs no network or sign-in calls. `messages --cached --from` can use a name/email resolved from cached senders or an MRI directly; cached results are whatever was synced, so `--scan-limit` does not apply.
+- `cache status` opens the cache read/write and reports zero counts when it is empty. `cache clear` deletes rows, runs `VACUUM` and truncates the WAL; it is the way to remove cached content from disk.
+- The cache directory is created `0700` and the database `0600`. Cache content is never logged, exported through telemetry or sent anywhere else.
+
 ## Agent skills
 
-Agent instructions live in [`skills/tms/SKILL.md`](skills/tms/SKILL.md). They cover chats, channels, calendar, presence and common workflows such as a daily brief and meeting prep.
+Agent instructions live in [`skills/tms/SKILL.md`](skills/tms/SKILL.md). They cover chats, channels, calendar, presence, local cache sync and common workflows such as a daily brief and meeting prep.
 
 ## Go SDK
 
@@ -126,6 +150,7 @@ Optional knobs:
 - `TMS_REQUEST_DELAY=150ms` and `TMS_REQUEST_JITTER=150ms` add pacing before requests; both default to off.
 - `TMS_DEBUG_HTTP=true` logs request method, URL and redacted headers to stderr.
 - `TMS_DATA_DIR` overrides the state directory (default `~/.local/state/tms` or `/data` in a container).
+- `TMS_CACHE_DIR` overrides the cache directory (default `<data dir>/cache`).
 - `TMS_TIMEZONE` sets the default calendar timezone.
 
 ## Telemetry
@@ -146,20 +171,24 @@ It emits HTTP spans plus `tms.client.requests` and `tms.client.request.duration`
 | `teams/identity.go`, `teams/defaults.go`, `teams/config.go` | Profile and configuration |
 | `teams/session.go`, `teams/auth.go`, `teams/transport.go`, `teams/token_store.go` | Kernel: session, auth, HTTP transport, token store |
 | `teams/login.go` | Device-code onboarding |
-| `teams/chat.go`, `teams/graph.go` | Teams chat and Microsoft Graph adapters |
+| `teams/chat.go`, `teams/graph.go`, `teams/people.go` | Teams chat, Microsoft Graph and people adapters |
 | `teams/presence_types.go`, `teams/presence.go`, `teams/presence_controller.go` | Presence types, transport and policy controller |
 | `teams/client.go`, `teams/models.go` | Public SDK and models |
 | `teams/telemetry.go` | OpenTelemetry layer |
-| `internal/cli/` | Command app, one file per command; `App` accepts its writers and client |
+| `internal/app/` | Kernel use cases and ports (`Source`, `Store`): sync, cached reads, people resolution, cache status/clear |
+| `internal/cache/sqlite/` | SQLite adapter behind `app.Store`, versioned migrations and WAL |
+| `internal/cli/` | Presentation adapter: command app, one file per command; `App` accepts writers, source and store |
 | `cmd/tms/main.go` | Tiny entry point that calls `cli.Main` |
+
+Dependencies point inward: `teams` owns Microsoft endpoints and never imports cache or CLI code; `internal/app` defines the `Source` and `Store` ports it consumes; `internal/cache/sqlite` implements `Store`; `internal/cli` wires the real adapters and renders results. Tests replace both ports with fakes.
 
 Team content operations are fixed GET calls; presence adds typed heartbeat and preferred-status calls. People lookup uses Microsoft Graph `/users`; `--from` filters messages on the canonical sender MRI. There is no generic request method and no send, edit, delete, react or mark-read operation.
 
 ## Releasing
 
 ```bash
-git tag -a v0.4.0 -m "v0.4.0"
-git push origin v0.4.0
+git tag -a v0.6.0 -m "v0.6.0"
+git push origin v0.6.0
 ```
 
 A tag runs tests and GoReleaser through [`.github/workflows/release.yml`](.github/workflows/release.yml), publishing archives, checksums, notes and the Homebrew cask. `tms --version` reports the tagged version.
@@ -171,4 +200,4 @@ go test ./...
 go vet ./...
 ```
 
-The public SDK is the `teams` package (`github.com/eduvhc/tms/teams`), the command app is `internal/cli` behind a small `Backend` interface, and `cmd/tms/main.go` stays small. API endpoint notes are in [`docs/upstream-api.md`](docs/upstream-api.md). This is an unofficial project, not affiliated with Microsoft; use it only with accounts you are authorized to use and in line with your organization's policies.
+The public SDK is the `teams` package (`github.com/eduvhc/tms/teams`), use cases and ports live in `internal/app`, storage is an adapter in `internal/cache/sqlite`, and the command app is `internal/cli` behind a small `Backend` interface with `cmd/tms/main.go` as the tiny entry point. API endpoint notes are in [`docs/upstream-api.md`](docs/upstream-api.md). This is an unofficial project, not affiliated with Microsoft; use it only with accounts you are authorized to use and in line with your organization's policies.

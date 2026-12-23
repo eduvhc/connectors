@@ -138,23 +138,10 @@ func (c *Client) SearchPeople(ctx context.Context, query string) ([]Person, erro
 	return people, nil
 }
 
-func (c *Client) ResolvePerson(ctx context.Context, query string) (Person, error) {
+func MatchPerson(query string, candidates []Person) (Person, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return Person{}, errors.New("people query is required")
-	}
-	if strings.HasPrefix(query, "8:") {
-		if strings.HasPrefix(query, "8:orgid:") {
-			person, err := c.lookupUser(ctx, strings.TrimPrefix(query, "8:orgid:"))
-			if err == nil && person != nil {
-				return *person, nil
-			}
-		}
-		return Person{MRI: query}, nil
-	}
-	candidates, err := c.SearchPeople(ctx, query)
-	if err != nil {
-		return Person{}, err
 	}
 	if len(candidates) == 0 {
 		return Person{}, fmt.Errorf("%w: %s", ErrPersonNotFound, query)
@@ -175,4 +162,25 @@ func (c *Client) ResolvePerson(ctx context.Context, query string) (Person, error
 		return candidates[0], nil
 	}
 	return Person{}, &AmbiguousPersonError{Query: query, Candidates: candidates}
+}
+
+func (c *Client) ResolvePerson(ctx context.Context, query string) (Person, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return Person{}, errors.New("people query is required")
+	}
+	if strings.HasPrefix(query, "8:") {
+		if strings.HasPrefix(query, "8:orgid:") {
+			person, err := c.lookupUser(ctx, strings.TrimPrefix(query, "8:orgid:"))
+			if err == nil && person != nil {
+				return *person, nil
+			}
+		}
+		return Person{MRI: query}, nil
+	}
+	candidates, err := c.SearchPeople(ctx, query)
+	if err != nil {
+		return Person{}, err
+	}
+	return MatchPerson(query, candidates)
 }

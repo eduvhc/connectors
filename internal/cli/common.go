@@ -7,16 +7,19 @@ import (
 )
 
 const (
-	jsonFlag      = "json"
-	countFlag     = "n"
-	threadFlag    = "thread"
-	fromFlag      = "from"
-	daysFlag      = "days"
-	limitFlag     = "limit"
-	timezoneFlag  = "timezone"
-	scanLimitFlag = "scan-limit"
-	statusCommand = "status"
-	readFailedFmt = "tms read failed: %v"
+	jsonFlag         = "json"
+	countFlag        = "n"
+	threadFlag       = "thread"
+	fromFlag         = "from"
+	daysFlag         = "days"
+	limitFlag        = "limit"
+	timezoneFlag     = "timezone"
+	scanLimitFlag    = "scan-limit"
+	cachedFlag       = "cached"
+	conversationFlag = "conversation"
+	messagesFlag     = "messages"
+	statusCommand    = "status"
+	readFailedFmt    = "tms read failed: %v"
 )
 
 func (a *App) newFlags(name string) (*flag.FlagSet, *bool) {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/eduvhc/tms/internal/app"
 	teams "github.com/eduvhc/tms/teams"
 )
 
@@ -34,42 +35,46 @@ func (a *App) printPeopleCandidates(query string, candidates []teams.Person) {
 
 func (a *App) peopleCommand(ctx context.Context, args []string) int {
 	if len(args) == 0 || args[0] != "find" {
-		fmt.Fprintln(a.err, "usage: tms people find <query> [--json]")
+		fmt.Fprintln(a.err, "usage: tms people find <query> [--cached] [--json]")
 		return 2
 	}
 	fs, asJSON := a.newFlags("people find")
+	cached := fs.Bool(cachedFlag, false, "read from local cache only")
 	if fs.Parse(reorderFlags(args[1:], nil)) != nil {
 		return 2
 	}
 	query := strings.TrimSpace(strings.Join(fs.Args(), " "))
 	if query == "" {
-		fmt.Fprintln(a.err, "usage: tms people find <query> [--json]")
+		fmt.Fprintln(a.err, "usage: tms people find <query> [--cached] [--json]")
 		return 2
 	}
-	people, err := a.client(teams.DefaultConfig()).SearchPeople(ctx, query)
-	if err != nil {
-		return a.readError(err)
-	}
-	if *asJSON {
-		a.writeJSON(people)
+	cfg := teams.DefaultConfig()
+	return a.withService(cfg, *cached, func(service *app.Service) int {
+		people, err := service.People(ctx, query, app.ReadOptions{Cached: *cached})
+		if err != nil {
+			return a.readError(err)
+		}
+		if *asJSON {
+			a.writeJSON(people)
+			return 0
+		}
+		if len(people) == 0 {
+			fmt.Fprintln(a.out, "No people found.")
+			return 0
+		}
+		for _, person := range people {
+			line := person.Name
+			if person.Email != "" {
+				line += " <" + person.Email + ">"
+			}
+			if person.JobTitle != "" {
+				line += " — " + person.JobTitle
+			}
+			if person.MRI != "" {
+				line += "  " + person.MRI
+			}
+			fmt.Fprintln(a.out, line)
+		}
 		return 0
-	}
-	if len(people) == 0 {
-		fmt.Fprintln(a.out, "No people found.")
-		return 0
-	}
-	for _, person := range people {
-		line := person.Name
-		if person.Email != "" {
-			line += " <" + person.Email + ">"
-		}
-		if person.JobTitle != "" {
-			line += " — " + person.JobTitle
-		}
-		if person.MRI != "" {
-			line += "  " + person.MRI
-		}
-		fmt.Fprintln(a.out, line)
-	}
-	return 0
+	})
 }

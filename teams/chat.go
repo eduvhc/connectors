@@ -83,12 +83,12 @@ func resolveNextLink(link, base string) string {
 
 func conversationKind(id string) string {
 	if strings.Contains(id, channelThreadSuffix) || strings.Contains(id, legacyChannelThreadSuffix) {
-		return "channel"
+		return ConversationKindChannel
 	}
 	if strings.HasPrefix(id, chatIDPrefix) {
-		return "chat"
+		return ConversationKindChat
 	}
-	return "other"
+	return ConversationKindOther
 }
 
 func convertConversation(item rawConversation) Conversation {
@@ -191,7 +191,7 @@ func (c *Client) conversations(ctx context.Context, limit int, kind string) ([]C
 }
 
 func (c *Client) Chats(ctx context.Context, limit int) ([]Conversation, error) {
-	return c.conversations(ctx, limit, "chat")
+	return c.conversations(ctx, limit, ConversationKindChat)
 }
 
 func (c *Client) Conversations(ctx context.Context, limit int) ([]Conversation, error) {

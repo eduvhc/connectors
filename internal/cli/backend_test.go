@@ -11,21 +11,46 @@ import (
 )
 
 type fakeBackend struct {
-	people    []teams.Person
-	ambiguous bool
-	result    teams.MessageResult
-	lastQuery teams.MessageQuery
+	people             []teams.Person
+	ambiguous          bool
+	result             teams.MessageResult
+	results            map[string]teams.MessageResult
+	messageErrors      map[string]error
+	conversations      []teams.Conversation
+	chats              []teams.Conversation
+	lastQuery          teams.MessageQuery
+	lastConversationID string
+	chatCalls          int
+	queryCalls         int
+	conversationCalls  int
+	peopleCalls        int
+	resolveCalls       int
 }
 
-func (f *fakeBackend) Login(context.Context, io.Writer) error                   { return nil }
-func (f *fakeBackend) AuthStatus(context.Context) teams.AuthStatus              { return teams.AuthStatus{} }
-func (f *fakeBackend) Chats(context.Context, int) ([]teams.Conversation, error) { return nil, nil }
-func (f *fakeBackend) Channels(context.Context) ([]teams.Channel, error)        { return nil, nil }
+func (f *fakeBackend) Login(context.Context, io.Writer) error      { return nil }
+func (f *fakeBackend) AuthStatus(context.Context) teams.AuthStatus { return teams.AuthStatus{} }
+func (f *fakeBackend) Chats(context.Context, int) ([]teams.Conversation, error) {
+	f.chatCalls++
+	return f.chats, nil
+}
+func (f *fakeBackend) Conversations(context.Context, int) ([]teams.Conversation, error) {
+	f.conversationCalls++
+	return f.conversations, nil
+}
+func (f *fakeBackend) Channels(context.Context) ([]teams.Channel, error) { return nil, nil }
 func (f *fakeBackend) Messages(context.Context, string, teams.MessageOptions) ([]teams.Message, error) {
 	return nil, nil
 }
-func (f *fakeBackend) QueryMessages(_ context.Context, _ string, query teams.MessageQuery) (teams.MessageResult, error) {
+func (f *fakeBackend) QueryMessages(_ context.Context, conversationID string, query teams.MessageQuery) (teams.MessageResult, error) {
+	f.queryCalls++
 	f.lastQuery = query
+	f.lastConversationID = conversationID
+	if err := f.messageErrors[conversationID]; err != nil {
+		return teams.MessageResult{}, err
+	}
+	if result, ok := f.results[conversationID]; ok {
+		return result, nil
+	}
 	return f.result, nil
 }
 func (f *fakeBackend) Calendar(context.Context, teams.CalendarOptions) ([]teams.CalendarEvent, error) {
@@ -33,9 +58,11 @@ func (f *fakeBackend) Calendar(context.Context, teams.CalendarOptions) ([]teams.
 }
 func (f *fakeBackend) Presence(context.Context) (*teams.PresenceStatus, error) { return nil, nil }
 func (f *fakeBackend) SearchPeople(context.Context, string) ([]teams.Person, error) {
+	f.peopleCalls++
 	return f.people, nil
 }
 func (f *fakeBackend) ResolvePerson(_ context.Context, query string) (teams.Person, error) {
+	f.resolveCalls++
 	if f.ambiguous {
 		return teams.Person{}, &teams.AmbiguousPersonError{Query: query, Candidates: f.people}
 	}

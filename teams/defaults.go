@@ -21,6 +21,10 @@ const (
 	maxPageSize             = 200
 	calendarPageSize        = 100
 
+	ConversationKindChat    = "chat"
+	ConversationKindChannel = "channel"
+	ConversationKindOther   = "other"
+
 	defaultGraphBase    = "https://graph.microsoft.com/v1.0"
 	defaultAuthzURL     = "https://authsvc.teams.microsoft.com/v1.0/authz"
 	defaultPresenceBase = AudiencePresence + "/v1/me"
