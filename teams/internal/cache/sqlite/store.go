@@ -109,109 +109,10 @@ func datasourceName(path string) string {
 	return uri.String()
 }
 
-func migrate(ctx context.Context, db *sql.DB) error {
-	var version int
-	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		return err
-	}
-	for _, item := range migrations {
-		if item.version <= version {
-			continue
-		}
-		tx, err := db.BeginTx(ctx, nil)
-		if err != nil {
-			return err
-		}
-		for _, statement := range item.statements {
-			if _, err := tx.ExecContext(ctx, statement); err != nil {
-				_ = tx.Rollback()
-				return err
-			}
-		}
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", item.version)); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
-		if err := tx.Commit(); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (s *Store) Close() error {
 	if s == nil || s.closed || s.db == nil {
 		return nil
 	}
 	s.closed = true
 	return s.db.Close()
-}
-
-func (s *Store) Status(ctx context.Context) (app.CacheStatus, error) {
-	status := app.CacheStatus{Path: s.path}
-	counts := []struct {
-		table  string
-		target *int
-	}{
-		{"conversations", &status.Conversations},
-		{"messages", &status.Messages},
-		{"people", &status.People},
-	}
-	for _, item := range counts {
-		if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+item.table).Scan(item.target); err != nil {
-			return status, fmt.Errorf("count %s: %w", item.table, err)
-		}
-	}
-	return status, nil
-}
-
-func (s *Store) Clear(ctx context.Context, conversationID string) error {
-	if s.readOnly {
-		return errors.New("cache is read-only")
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	if err := clearRows(ctx, tx, conversationID); err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	if _, err := s.db.ExecContext(ctx, "VACUUM"); err != nil {
-		return err
-	}
-	var busy, logFrames, checkpointed int
-	if err := s.db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logFrames, &checkpointed); err != nil {
-		return err
-	}
-	return nil
-}
-
-func clearRows(ctx context.Context, tx *sql.Tx, conversationID string) error {
-	if conversationID == "" {
-		for _, statement := range []string{
-			"DELETE FROM messages",
-			"DELETE FROM sync_state",
-			"DELETE FROM conversations",
-			"DELETE FROM people",
-		} {
-			if _, err := tx.ExecContext(ctx, statement); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	for _, statement := range []string{
-		"DELETE FROM messages WHERE conversation_id = ?",
-		"DELETE FROM sync_state WHERE conversation_id = ?",
-		"DELETE FROM conversations WHERE id = ?",
-	} {
-		if _, err := tx.ExecContext(ctx, statement, conversationID); err != nil {
-			return err
-		}
-	}
-	return nil
 }
