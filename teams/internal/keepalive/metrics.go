@@ -90,13 +90,17 @@ func (g *Gauges) register(meter metric.Meter) error {
 	}, metric.WithDescription("1 while presence health would report the problem")); err != nil {
 		return err
 	}
-	for name, read := range map[string]func(State) int64{
-		"presence.state.since":          func(s State) int64 { return s.CategorySince },
-		"presence.consecutive.failures": func(s State) int64 { return int64(s.Failures) },
-		"presence.last.success":         func(s State) int64 { return s.LastSuccess },
+	for _, gauge := range []struct {
+		name string
+		unit string
+		read func(State) int64
+	}{
+		{"presence.state.since", "s", func(s State) int64 { return s.CategorySince }},
+		{"presence.consecutive.failures", "", func(s State) int64 { return int64(s.Failures) }},
+		{"presence.last.success", "s", func(s State) int64 { return s.LastSuccess }},
 	} {
-		read := read
-		if _, err := meter.Int64ObservableGauge(name, metric.WithInt64Callback(
+		read := gauge.read
+		if _, err := meter.Int64ObservableGauge(gauge.name, metric.WithUnit(gauge.unit), metric.WithInt64Callback(
 			func(_ context.Context, observer metric.Int64Observer) error {
 				observer.Observe(read(g.state()))
 				return nil

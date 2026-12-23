@@ -130,6 +130,32 @@ func TestMetricsFollowTheRounds(t *testing.T) {
 	}
 }
 
+func TestMetricUnitsGiveThePrometheusNamesTheDashboardQueries(t *testing.T) {
+	f := newMetricsFixture(t, &statusStep{})
+	f.runner.Metrics.Tick(ResultOK, time.Second)
+	var data metricdata.ResourceMetrics
+	if err := f.reader.Collect(context.Background(), &data); err != nil {
+		t.Fatal(err)
+	}
+	units := map[string]string{}
+	for _, scope := range data.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			units[m.Name] = m.Unit
+		}
+	}
+	for name, want := range map[string]string{
+		"presence.state.since":          "s",
+		"presence.last.success":         "s",
+		"presence.tick.duration":        "s",
+		"presence.consecutive.failures": "",
+		"presence.working.hours":        "",
+	} {
+		if got, ok := units[name]; !ok || got != want {
+			t.Errorf("%s unit = %q (present %v), want %q", name, got, ok, want)
+		}
+	}
+}
+
 func TestMetricsAreNilSafeWithoutTelemetry(t *testing.T) {
 	var metrics *Metrics
 	metrics.Transition(CategoryAway)
