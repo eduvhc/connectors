@@ -3,7 +3,7 @@ module github.com/eduvhc/connectors/teams
 go 1.27.5
 
 require (
-	github.com/eduvhc/connectors/kit v0.2.0
+	github.com/eduvhc/connectors/kit v0.3.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.48.0
