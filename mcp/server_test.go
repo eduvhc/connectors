@@ -159,6 +159,31 @@ func TestToolsAreReadOnlyAndTyped(t *testing.T) {
 	}
 }
 
+func TestWriteToolAnnotations(t *testing.T) {
+	server := toolkitmcp.New(toolkitmcp.Options{Name: "write", Version: "1"})
+	toolkitmcp.AddTool(server, toolkitmcp.ToolSpec{Name: "draft", Description: "Write a draft.", Write: true}, func(context.Context, struct{}) (struct{}, error) {
+		return struct{}{}, nil
+	})
+	toolkitmcp.AddTool(server, toolkitmcp.ToolSpec{Name: "trash", Description: "Move to trash.", Write: true, Destructive: true}, func(context.Context, struct{}) (struct{}, error) {
+		return struct{}{}, nil
+	})
+	toolkitmcp.AddTool(server, toolkitmcp.ToolSpec{Name: "read", Description: "Read.", Destructive: true}, func(context.Context, struct{}) (struct{}, error) {
+		return struct{}{}, nil
+	})
+	session := connectHTTP(t, server, "secret-token")
+	listed, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][2]bool{"draft": {false, false}, "trash": {false, true}, "read": {true, false}}
+	for _, tool := range listed.Tools {
+		got := [2]bool{tool.Annotations.ReadOnlyHint, tool.Annotations.DestructiveHint != nil && *tool.Annotations.DestructiveHint}
+		if got != want[tool.Name] {
+			t.Fatalf("%s readOnly, destructive = %v, want %v", tool.Name, got, want[tool.Name])
+		}
+	}
+}
+
 func TestErrorMappingResultLimitAndObserver(t *testing.T) {
 	errSecret := errors.New("secret-detail")
 	observed := make(chan toolkitmcp.ToolCall, 8)

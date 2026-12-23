@@ -29,6 +29,8 @@ type ToolSpec struct {
 	Name        string
 	Description string
 	Source      string
+	Write       bool
+	Destructive bool
 }
 
 type ToolCall struct {
@@ -105,9 +107,9 @@ func AddTool[In, Out any](s *Server, spec ToolSpec, handler Handler[In, Out]) {
 	s.inputs[spec.Name] = inputType
 	s.mu.Unlock()
 
-	readOnly := true
+	readOnly := !spec.Write
 	openWorld := true
-	destructive := false
+	destructive := spec.Write && spec.Destructive
 	tool := &sdk.Tool{
 		Name:        spec.Name,
 		Description: spec.Description,

@@ -5,7 +5,10 @@ Shared Go helpers for agent-facing command-line tools and their MCP servers.
 ## Packages
 
 - `cli`: JSON output, flag reordering, date parsing, one-line truncation and private state files.
-- `mcp`: typed read-only MCP servers over stdio or Streamable HTTP, built on the official Model Context Protocol Go SDK.
+- `clock`: the time zone from a request, `TZ` or fallbacks; `today`, `tomorrow`, `yesterday` or a date as a day; RFC 3339 times shown in a zone.
+- `text`: cutting text to a length, HTML to plain text without quoted replies, and stripping quoted mail and signatures.
+- `run`: runs a command by absolute path without a shell, with a clean environment, a timeout, an output limit and redacted errors; `Parallel` runs calls with a concurrency limit, keeps their order and stops at the first error.
+- `mcp`: typed MCP servers over stdio or Streamable HTTP, built on the official Model Context Protocol Go SDK.
 
 The packages contain no domain clients, sessions or command implementations. Each tool keeps those in its own repository and imports only the helpers it needs.
 
@@ -31,9 +34,9 @@ mcp.AddTool(server, mcp.ToolSpec{
 err := server.ServeStdio(ctx)
 ```
 
-Every tool is annotated `readOnlyHint` and `openWorldHint`. Integer fields accept numbers and numeric strings and round to integers before validation. A handler error is returned as a tool error; use `mcp.Faultf` for an expected error whose message should reach the model, or `Options.ErrorText` to map domain errors safely.
+Every tool is annotated `openWorldHint`, and `readOnlyHint` unless its spec sets `Write`. A write tool is `destructiveHint` only when it also sets `Destructive`. Annotations are hints: a server that must stay read-only registers no write tools. Integer fields accept numbers and numeric strings and round to integers before validation. A handler error is returned as a tool error; use `mcp.Faultf` for an expected error whose message should reach the model, or `Options.ErrorText` to map domain errors safely.
 
-`Options.MaxResultBytes` defaults to 16 KiB. A larger JSON result is refused with a tool error; trim the result in the handler and set a `truncated` field.
+`Options.MaxResultBytes` defaults to 16 KiB. A larger JSON result is refused with a tool error; trim the result in the handler with `mcp.Fit`, which drops items from one end until the result fits and reports `truncated`. `mcp.Limit` applies a default and a maximum to a count.
 
 HTTP mode requires a bearer token from the environment or a file path in an environment variable, serves `/healthz` without authentication and serves MCP at `/mcp`:
 
