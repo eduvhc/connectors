@@ -3,7 +3,7 @@ module github.com/eduvhc/connectors/teams
 go 1.27.5
 
 require (
-	github.com/eduvhc/connectors/kit v0.1.0
+	github.com/eduvhc/connectors/kit v0.2.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.48.0
@@ -12,7 +12,6 @@ require (
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
-	golang.org/x/mod v0.42.0
 	modernc.org/sqlite v1.64.0
 )
 
@@ -36,6 +35,7 @@ require (
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	go.opentelemetry.io/proto/slim/otlp v1.11.1 // indirect
+	golang.org/x/mod v0.42.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/oauth2 v0.36.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
