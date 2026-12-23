@@ -45,8 +45,15 @@ func (c *Client) QueryMessages(ctx context.Context, conversationID string, query
 	params.Set(queryPageSize, strconv.Itoa(pageSize))
 	params.Set(queryStartTime, "1")
 	target := skype.ChatBase + "/v1/users/ME/conversations/" + url.PathEscape(targetID) + "/messages?" + params.Encode()
+	pages, err := newPager(skype.ChatBase)
+	if err != nil {
+		return MessageResult{}, err
+	}
 	result := MessageResult{}
 	for target != "" && len(result.Messages) < limit {
+		if err := pages.visit(target); err != nil {
+			return MessageResult{}, err
+		}
 		body, err := c.session.chatGet(ctx, skype, target)
 		if err != nil {
 			return MessageResult{}, err
@@ -63,7 +70,9 @@ func (c *Client) QueryMessages(ctx context.Context, conversationID string, query
 			}
 			result.Messages = append(result.Messages, message)
 		}
-		target = resolveNextLink(page.Metadata.BackwardLink, skype.ChatBase)
+		if target, err = pages.next(page.Metadata.BackwardLink); err != nil {
+			return MessageResult{}, err
+		}
 		if query.FromMRI != "" && len(result.Messages) < limit && result.Scanned >= scanLimit {
 			result.Truncated = target != ""
 			break

@@ -92,8 +92,15 @@ func (c *Client) conversations(ctx context.Context, limit int, kind string) ([]C
 	query.Set(queryPageSize, strconv.Itoa(pageSize))
 	query.Set(queryStartTime, "1")
 	target := skype.ChatBase + "/v1/users/ME/conversations?" + query.Encode()
+	pages, err := newPager(skype.ChatBase)
+	if err != nil {
+		return nil, err
+	}
 	var out []Conversation
 	for len(out) < limit && target != "" {
+		if err := pages.visit(target); err != nil {
+			return nil, err
+		}
 		body, err := c.session.chatGet(ctx, skype, target)
 		if err != nil {
 			return nil, err
@@ -112,7 +119,9 @@ func (c *Client) conversations(ctx context.Context, limit int, kind string) ([]C
 				break
 			}
 		}
-		target = resolveNextLink(page.Metadata.BackwardLink, skype.ChatBase)
+		if target, err = pages.next(page.Metadata.BackwardLink); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }
