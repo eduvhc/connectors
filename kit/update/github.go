@@ -97,7 +97,7 @@ func (g *GitHubSource) Latest(ctx context.Context, accept func(string) bool) (Re
 	if err != nil {
 		return Release{}, err
 	}
-	release := Release{Version: version, Tag: payload.TagName, URL: payload.HTMLURL}
+	release := Release{Version: version, AssetVersion: strings.TrimPrefix(payload.TagName, g.tagPrefix), Tag: payload.TagName, URL: payload.HTMLURL}
 	if release.URL == "" {
 		release.URL = fmt.Sprintf("https://github.com/%s/%s/releases/tag/%s", g.owner, g.repo, payload.TagName)
 	}

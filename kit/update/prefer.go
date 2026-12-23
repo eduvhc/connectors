@@ -13,12 +13,12 @@ func Prefer(cfg Config) error {
 	if !ok {
 		return nil
 	}
-	env := append(os.Environ(), cfg.EnvName(reexecSuffix)+"=1")
+	env := append(os.Environ(), cfg.envName(reexecSuffix)+"=1")
 	return execve(path, os.Args, env)
 }
 
 func preferred(cfg Config) (string, bool) {
-	if cfg.UpdateDir == "" || cfg.Env(reexecSuffix) != "" {
+	if cfg.UpdateDir == "" || cfg.env(reexecSuffix) != "" {
 		return "", false
 	}
 	path := filepath.Join(cfg.UpdateDir, cfg.Binary)

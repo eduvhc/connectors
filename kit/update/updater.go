@@ -77,7 +77,7 @@ func (u *Updater) refuse(target Target) error {
 	case InstallReadOnly:
 		return &ManagedInstallError{
 			Method: target.Method,
-			Hint:   fmt.Sprintf("set %s to a writable directory", u.cfg.EnvName(updateDirSuffix)),
+			Hint:   fmt.Sprintf("set %s to a writable directory", u.cfg.envName(updateDirSuffix)),
 		}
 	}
 	return &ManagedInstallError{Method: target.Method, Command: u.updateCommand(target.Method)}

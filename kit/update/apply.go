@@ -42,6 +42,9 @@ func (u *Updater) Apply(ctx context.Context) (Result, error) {
 }
 
 func (u *Updater) fetchBinary(ctx context.Context, release Release, version string) ([]byte, error) {
+	if release.AssetVersion != "" {
+		version = release.AssetVersion
+	}
 	archiveName := archiveAssetName(u.cfg.Binary, version, u.goos, u.goarch)
 	checksumAsset, err := findAsset(release, checksumsAssetName(u.cfg.Binary, version))
 	if err != nil {

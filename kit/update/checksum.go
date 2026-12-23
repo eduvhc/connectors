@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
 	"strings"
@@ -39,7 +38,7 @@ func parseChecksum(manifest []byte, assetName string) ([]byte, error) {
 
 func verifyChecksum(data, expected []byte) error {
 	actual := sha256.Sum256(data)
-	if subtle.ConstantTimeCompare(actual[:], expected) != 1 {
+	if !bytes.Equal(actual[:], expected) {
 		return fmt.Errorf("checksum mismatch")
 	}
 	return nil

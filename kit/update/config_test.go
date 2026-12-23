@@ -5,7 +5,7 @@ import "testing"
 func TestConfigReadsEnvironment(t *testing.T) {
 	env := map[string]string{"GMCP_UPDATE_DIR": " /data/bin ", "GMCP_UPDATE_MAX": "1.4", "GMCP_ALLOW_UPDATE": "1"}
 	cfg := Config{Binary: "gmcp", Version: "0.1.0", Getenv: func(name string) string { return env[name] }}.resolved()
-	if cfg.UpdateDir != "/data/bin" || cfg.Max != "1.4" || cfg.EnvName("UPDATE_DIR") != "GMCP_UPDATE_DIR" {
+	if cfg.UpdateDir != "/data/bin" || cfg.Max != "1.4" || cfg.envName("UPDATE_DIR") != "GMCP_UPDATE_DIR" {
 		t.Fatalf("cfg = %+v", cfg)
 	}
 	if !cfg.AllowWrite {
@@ -34,7 +34,7 @@ func TestAllowWrite(t *testing.T) {
 			t.Fatalf("value %q must allow", value)
 		}
 	}
-	if name := (Config{Binary: "my-tool"}).EnvName("ALLOW_UPDATE"); name != "MY_TOOL_ALLOW_UPDATE" {
+	if name := (Config{Binary: "my-tool"}).envName("ALLOW_UPDATE"); name != "MY_TOOL_ALLOW_UPDATE" {
 		t.Fatalf("env name = %s", name)
 	}
 }
