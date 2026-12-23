@@ -15,8 +15,10 @@ func (a *App) presenceHealth() int {
 		fmt.Fprintln(a.err, "tms presence health:", err)
 		return 2
 	}
-	state := keepalive.NewStore(client.DefaultConfig().DataDir).Load()
-	message, healthy := keepalive.Health(state, schedule, time.Now())
+	store := keepalive.NewStore(client.DefaultConfig().DataDir)
+	source := &keepalive.Source{Default: schedule, Store: store}
+	now := time.Now()
+	message, healthy := keepalive.Health(store.Load(), source.Current(now), now)
 	fmt.Fprintln(a.out, message)
 	if !healthy {
 		return 1

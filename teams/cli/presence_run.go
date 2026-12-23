@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/eduvhc/connectors/teams/client"
 	"github.com/eduvhc/connectors/teams/internal/keepalive"
@@ -21,6 +22,7 @@ func (a *App) presenceRun(ctx context.Context, args []string) int {
 	fs := flag.NewFlagSet("presence run", flag.ContinueOnError)
 	fs.SetOutput(a.err)
 	interval := fs.Duration("interval", keepalive.DefaultInterval, "time between presence rounds")
+	mcpAddr := fs.String("mcp", "", "also serve the working-hours tools over Streamable HTTP on this address")
 	if fs.Parse(args) != nil {
 		return 2
 	}
@@ -33,12 +35,13 @@ func (a *App) presenceRun(ctx context.Context, args []string) int {
 	store := keepalive.NewStore(cfg.DataDir)
 	state := store.Load()
 	events := keepalive.NewEvents(store.EventsPath(), nil)
-	metrics, gauges, err := keepalive.NewMetrics(otel.Meter(keepalive.MeterName), schedule, nil)
+	source := &keepalive.Source{Default: schedule, Store: store, Events: events}
+	metrics, gauges, err := keepalive.NewMetrics(otel.Meter(keepalive.MeterName), source, nil)
 	if err != nil {
 		fmt.Fprintln(a.err, "tms presence run:", err)
 		return 1
 	}
-	policy := &keepalive.Policy{Schedule: schedule, State: &state, Events: events, Metrics: metrics}
+	policy := &keepalive.Policy{Schedule: source, State: &state, Events: events, Metrics: metrics}
 	runner := &keepalive.Runner{
 		Step:     a.controller(cfg, state.EndpointID, policy),
 		Policy:   policy,
@@ -49,9 +52,5 @@ func (a *App) presenceRun(ctx context.Context, args []string) int {
 		Gauges:   gauges,
 		Interval: *interval,
 	}
-	if err := runner.Run(ctx); err != nil {
-		fmt.Fprintln(a.err, "tms presence run failed:", err)
-		return 1
-	}
-	return 0
+	return a.servePresence(ctx, runner, source, strings.TrimSpace(*mcpAddr))
 }

@@ -45,7 +45,7 @@ tms messages [--json] <conversation> [-n 50] [--thread ROOT] [--from PERSON] [--
 tms people find <query> [--json] [--cached]
 tms calendar [--json] [--from today] [--days 7] [--timezone ZONE] [--limit 100]
 tms presence status [--json]
-tms presence run [--interval 30s]
+tms presence run [--interval 30s] [--mcp ADDR]
 tms presence health
 tms presence events [N]
 tms sync [--json] [--conversation ID] [--limit 25] [--messages 50]
@@ -62,7 +62,7 @@ tms --version
 - `people find` — directory candidates for a name, with email, title and MRI so an ambiguous name can be resolved deterministically. `--cached` searches cached senders only.
 - `calendar` — events for a window with join links, organizer, location and response fields.
 - `presence status` — current availability, activity, out-of-office and preferred status.
-- `presence run` — keeps you showing Online during working hours and Away after them, until stopped. See [Keeping presence](#keeping-presence).
+- `presence run` — keeps you showing Online during working hours and Away after them, until stopped. `--mcp ADDR` also serves the [working-hours tools](#changing-the-hours-from-an-agent). See [Keeping presence](#keeping-presence).
 - `presence health` — reads the state `presence run` writes and exits 1 when sign-in is missing, rounds are failing or stale, or the status is stuck. Suitable as a container healthcheck.
 - `presence events [N]` — the last N lines of the JSONL record `presence run` keeps (default 20).
 - `auth status` — reports sign-in health and each service without printing credentials.
@@ -115,11 +115,23 @@ Teams shows you Online only while a client reports activity. `tms presence run` 
 - In working hours the session reports Available. After them it reports Away and, once, when you are Available or Away and not in a call or meeting, sets the preferred status to Away so every device agrees.
 - At the next start of working hours it clears a preferred Away. Any other preferred status (Busy, Do not disturb) is left alone. If the clear fails it is retried on later rounds.
 - While Teams reports out of office, nothing is written: no heartbeat, no Away. The status is only read, to notice when it ends.
-- Working hours come from the environment: `KEEP_ACTIVE_DAYS` (`1 2 3 4 5`, Monday 1 to Sunday 7), `KEEP_ACTIVE_FROM` (`0900`), `KEEP_ACTIVE_UNTIL` (`1800`) and `KEEP_ACTIVE_SLACK` (minutes, default 0). Each day starts up to slack minutes earlier and ends up to as many later, drawn from the date. Times use the process's local zone, so set `TZ` in a container.
+- Working hours come from the environment, unless an [override](#changing-the-hours-from-an-agent) is set: `KEEP_ACTIVE_DAYS` (`1 2 3 4 5`, Monday 1 to Sunday 7), `KEEP_ACTIVE_FROM` (`0900`), `KEEP_ACTIVE_UNTIL` (`1800`) and `KEEP_ACTIVE_SLACK` (minutes, default 0). Each day starts up to slack minutes earlier and ends up to as many later, drawn from the date. Times use the process's local zone, so set `TZ` in a container.
 - State is `presence-state.json` and the event record `presence-events.jsonl` in the data directory, both `0600`. The endpoint ID in the state is reused across restarts. Every change in what colleagues see, sign-in loss and return, failed rounds and working-hours changes are also one JSON log line each on stdout (`presence.changed`, `auth.expired`, `auth.restored`, `tick.failed`, `working_hours.started`, `working_hours.ended`, `out_of_office.paused`). A failure is logged again only when its reason changes.
 - `presence health` fails when sign-in is missing or expired, three rounds in a row failed, no round completed in 6 minutes, an Appear away survived the start of working hours, or Teams still shows Available 30 minutes after they ended.
 
 The loop never starts a device-code sign-in: run `tms login` with the same `TMS_DATA_DIR` and the next round picks it up. `tms mcp` never exposes presence writes.
+
+### Changing the hours from an agent
+
+`presence run --mcp ADDR` serves three MCP tools over Streamable HTTP in the same process, so an agent can change the hours without a deploy. It needs `TMS_MCP_TOKEN` or `TMS_MCP_TOKEN_FILE` and refuses to start without one, and it exposes nothing else: no Teams content and no way to set a status.
+
+| Tool | Does |
+| --- | --- |
+| `schedule` | Reads the active hours, whether they are the defaults or an override, today's actual window, and health |
+| `schedule_set` | Sets `from` and `until` (`HH:MM`), `slack_minutes` (0 to 60), `days` (`mon-fri`, `mon wed fri`, `1-5`) and optionally `through` (`YYYY-MM-DD`, at most 90 days ahead). Omitted fields keep their current value |
+| `schedule_reset` | Goes back to the environment's defaults |
+
+Slack is the randomness: each day starts up to that many minutes earlier and ends up to that many later, drawn from the date, so the same day always has the same window. An override is stored in `presence-schedule.json` in the data directory (`0600`), read every round, so a change applies within one interval and survives restarts. After `through` the defaults return by themselves. A working day must last at least 60 minutes, and the start and end with slack must stay inside one day. Every change is an event (`schedule.changed`, `schedule.reset`) in the log and the events file. `schedule_set` and `schedule_reset` are write tools; `tms mcp` still exposes no presence writes.
 
 ### Presence metrics
 
