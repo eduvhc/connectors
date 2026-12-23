@@ -49,7 +49,7 @@ func TestToolsAreReadOnlyAndTyped(t *testing.T) {
 		{"integer", map[string]any{"limit": 10, "name": "a"}, 10},
 		{"numeric string", map[string]any{"limit": "10", "name": "a"}, 10},
 		{"base ten string", map[string]any{"limit": "10.0", "name": "a"}, 10},
-		{"float", map[string]any{"limit": 7.6, "name": "a"}, 8},
+		{"whole float", map[string]any{"limit": 7.0, "name": "a"}, 7},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "echo", Arguments: test.arguments})

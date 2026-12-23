@@ -36,7 +36,7 @@ mcpserver.AddTool(server, mcpserver.ToolSpec{
 err := server.ServeStdio(ctx)
 ```
 
-Every tool is annotated `openWorldHint`, and `readOnlyHint` unless its spec sets `Write`. A write tool is `destructiveHint` only when it also sets `Destructive`. Annotations are hints: a server that must stay read-only registers no write tools. Integer fields accept numbers and numeric strings and round to integers before validation. A handler error is returned as a tool error; use `mcpserver.Faultf` for an expected error whose message should reach the model, or `Options.ErrorText` to map domain errors safely.
+Every tool is annotated `openWorldHint`, and `readOnlyHint` unless its spec sets `Write`. A write tool is `destructiveHint` only when it also sets `Destructive`. Annotations are hints: a server that must stay read-only registers no write tools. Integer fields, including nested ones, accept numbers and numeric strings that hold a whole number in range, matched to field names like `encoding/json`; a fractional or out-of-range value fails validation instead of being rounded. A handler error is returned as a tool error; use `mcpserver.Faultf` for an expected error whose message should reach the model, or `Options.ErrorText` to map domain errors safely.
 
 `Options.MaxResultBytes` defaults to 16 KiB. A larger JSON result is refused with a tool error; trim the result in the handler with `mcpserver.Fit`, which drops items from one end until the result fits and reports `truncated`. `mcpserver.Limit` applies a default and a maximum to a count.
 
