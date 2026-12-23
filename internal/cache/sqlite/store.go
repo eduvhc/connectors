@@ -13,12 +13,14 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/eduvhc/tms/internal/app"
+	toolkitcli "github.com/eduvhc/toolkit/cli"
 )
 
 type Store struct {
-	db     *sql.DB
-	path   string
-	closed bool
+	db       *sql.DB
+	path     string
+	closed   bool
+	readOnly bool
 }
 
 func Open(path string) (*Store, error) {
@@ -29,7 +31,18 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(absolute), 0o700); err != nil {
+	if err := toolkitcli.EnsurePrivateDir(filepath.Dir(absolute)); err != nil {
+		return nil, err
+	}
+	file, err := os.OpenFile(absolute, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := file.Chmod(0o600); err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	if err := file.Close(); err != nil {
 		return nil, err
 	}
 	db, err := sql.Open("sqlite", datasourceName(absolute))
@@ -41,11 +54,49 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	if err := os.Chmod(absolute, 0o600); err != nil {
+	return &Store{db: db, path: absolute}, nil
+}
+
+func OpenReadOnly(path string) (*Store, error) {
+	if strings.TrimSpace(path) == "" {
+		return nil, errors.New("cache path is required")
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(absolute); err != nil {
+		if os.IsNotExist(err) {
+			return nil, app.ErrCacheNotFound
+		}
+		return nil, err
+	}
+	uri := url.URL{Scheme: "file", Path: filepath.ToSlash(absolute)}
+	query := uri.Query()
+	query.Set("mode", "ro")
+	uri.RawQuery = query.Encode()
+	db, err := sql.Open("sqlite", uri.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	for _, pragma := range []string{"PRAGMA busy_timeout=5000", "PRAGMA query_only=ON"} {
+		if _, err := db.Exec(pragma); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
+	}
+	var version int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
-	return &Store{db: db, path: absolute}, nil
+	expected := migrations[len(migrations)-1].version
+	if version != expected {
+		_ = db.Close()
+		return nil, fmt.Errorf("cache schema version %d, want %d; run tms sync", version, expected)
+	}
+	return &Store{db: db, path: absolute, readOnly: true}, nil
 }
 
 func datasourceName(path string) string {
@@ -115,6 +166,9 @@ func (s *Store) Status(ctx context.Context) (app.CacheStatus, error) {
 }
 
 func (s *Store) Clear(ctx context.Context, conversationID string) error {
+	if s.readOnly {
+		return errors.New("cache is read-only")
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

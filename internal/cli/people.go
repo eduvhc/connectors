@@ -7,6 +7,7 @@ import (
 
 	"github.com/eduvhc/tms/internal/app"
 	teams "github.com/eduvhc/tms/teams"
+	toolkitcli "github.com/eduvhc/toolkit/cli"
 )
 
 func (a *App) printPeopleCandidates(query string, candidates []teams.Person) {
@@ -40,7 +41,7 @@ func (a *App) peopleCommand(ctx context.Context, args []string) int {
 	}
 	fs, asJSON := a.newFlags("people find")
 	cached := fs.Bool(cachedFlag, false, "read from local cache only")
-	if fs.Parse(reorderFlags(args[1:], nil)) != nil {
+	if fs.Parse(toolkitcli.ReorderFlags(args[1:], nil)) != nil {
 		return 2
 	}
 	query := strings.TrimSpace(strings.Join(fs.Args(), " "))

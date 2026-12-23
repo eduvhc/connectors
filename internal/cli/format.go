@@ -29,12 +29,3 @@ func shortGraphTime(value string) string {
 	}
 	return value
 }
-
-func oneLine(value string, max int) string {
-	text := strings.Join(strings.Fields(value), " ")
-	runes := []rune(text)
-	if len(runes) > max {
-		return string(runes[:max-1]) + "…"
-	}
-	return text
-}

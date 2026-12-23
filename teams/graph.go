@@ -90,6 +90,9 @@ type graphEvent struct {
 	} `json:"responseStatus"`
 	WebLink     string `json:"webLink"`
 	BodyPreview string `json:"bodyPreview"`
+	Body        struct {
+		Content string `json:"content"`
+	} `json:"body"`
 }
 
 func (c *Client) Calendar(ctx context.Context, options CalendarOptions) ([]CalendarEvent, error) {
@@ -108,7 +111,11 @@ func (c *Client) Calendar(ctx context.Context, options CalendarOptions) ([]Calen
 	query := url.Values{}
 	query.Set(queryStartDateTime, from.UTC().Format(graphDateTimeFormat))
 	query.Set(queryEndDateTime, until.UTC().Format(graphDateTimeFormat))
-	query.Set(querySelect, graphCalendarSelect)
+	selectFields := graphCalendarSelect
+	if options.IncludeBody {
+		selectFields = graphCalendarSelectBody
+	}
+	query.Set(querySelect, selectFields)
 	query.Set(queryOrderBy, graphCalendarOrder)
 	query.Set(queryTop, strconv.Itoa(min(limit, calendarPageSize)))
 	target := c.session.cfg.GraphBase + "/me/calendarView?" + query.Encode()
@@ -135,6 +142,9 @@ func (c *Client) Calendar(ctx context.Context, options CalendarOptions) ([]Calen
 				Response:    event.ResponseStatus.Response,
 				WebLink:     event.WebLink,
 				BodyPreview: htmlToText(event.BodyPreview),
+			}
+			if options.IncludeBody {
+				converted.Body = htmlToText(event.Body.Content)
 			}
 			if event.OnlineMeeting != nil && event.OnlineMeeting.JoinURL != "" {
 				converted.Online = true

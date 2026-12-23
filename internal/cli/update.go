@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/eduvhc/tms/internal/update"
+	toolkitcli "github.com/eduvhc/toolkit/cli"
 )
 
 type UpdateService interface {
@@ -16,7 +17,7 @@ type UpdateService interface {
 func (a *App) updateCommand(ctx context.Context, args []string) int {
 	fs, asJSON := a.newFlags("update")
 	checkOnly := fs.Bool(checkFlag, false, "check for an update without installing it")
-	if fs.Parse(reorderFlags(args, nil)) != nil {
+	if fs.Parse(toolkitcli.ReorderFlags(args, nil)) != nil {
 		return 2
 	}
 	if fs.NArg() != 0 {

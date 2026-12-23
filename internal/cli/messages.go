@@ -8,6 +8,7 @@ import (
 
 	"github.com/eduvhc/tms/internal/app"
 	teams "github.com/eduvhc/tms/teams"
+	toolkitcli "github.com/eduvhc/toolkit/cli"
 )
 
 func (a *App) messagesCommand(ctx context.Context, args []string) int {
@@ -18,7 +19,7 @@ func (a *App) messagesCommand(ctx context.Context, args []string) int {
 	scanLimit := fs.Int(scanLimitFlag, teams.DefaultMessageScanLimit, "maximum messages to scan when filtering")
 	cached := fs.Bool(cachedFlag, false, "read from local cache only")
 	valueFlags := map[string]bool{countFlag: true, threadFlag: true, fromFlag: true, scanLimitFlag: true}
-	if fs.Parse(reorderFlags(args, valueFlags)) != nil {
+	if fs.Parse(toolkitcli.ReorderFlags(args, valueFlags)) != nil {
 		return 2
 	}
 	if fs.NArg() != 1 {

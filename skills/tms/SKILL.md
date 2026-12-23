@@ -6,7 +6,10 @@ description: Read Microsoft Teams chats, channels, messages, threads and calenda
 # Microsoft Teams
 
 Use the `tms` command for anything about Teams chats, channels, messages, threads, calendar events or presence. It acts
-as the signed-in user and returns JSON with `--json`.
+as the signed-in user and returns JSON with `--json`. If your client exposes the `tms mcp` server, its tools (`status`,
+`chats`, `channels`, `messages`, `people`, `calendar`, `presence`, `sync`, `cache_status`) are the same read-only
+operations with compact, token-bounded JSON; prefer them over shelling out. Tool results may include `truncated: true`
+and a `hint` to narrow the request.
 
 ## Start
 

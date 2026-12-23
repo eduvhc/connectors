@@ -6,11 +6,12 @@ import (
 	"strings"
 
 	teams "github.com/eduvhc/tms/teams"
+	toolkitcli "github.com/eduvhc/toolkit/cli"
 )
 
 func (a *App) channelsCommand(ctx context.Context, args []string) int {
 	fs, asJSON := a.newFlags("channels")
-	if fs.Parse(reorderFlags(args, nil)) != nil {
+	if fs.Parse(toolkitcli.ReorderFlags(args, nil)) != nil {
 		return 2
 	}
 	filter := strings.ToLower(strings.Join(fs.Args(), " "))

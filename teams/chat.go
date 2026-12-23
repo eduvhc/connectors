@@ -32,6 +32,7 @@ type rawMessage struct {
 	RootMessageID       string          `json:"rootMessageId"`
 	SequenceID          json.RawMessage `json:"sequenceId"`
 	ConversationID      string          `json:"conversationid"`
+	ReplyCount          int             `json:"replyCount"`
 }
 
 type pagingMetadata struct {
@@ -286,6 +287,7 @@ func convertMessage(item rawMessage) Message {
 		MessageType:    item.MessageType,
 		Time:           at,
 		SequenceID:     rawScalar(item.SequenceID),
+		ReplyCount:     item.ReplyCount,
 	}
 }
 

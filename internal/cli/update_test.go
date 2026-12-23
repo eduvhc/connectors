@@ -57,6 +57,7 @@ func newUpdateHarness(service *fakeUpdateService) *updateHarness {
 		harness.storeCalls++
 		return nil, errors.New("unexpected cache access")
 	}
+	harness.app.openReadStore = harness.app.openStore
 	return harness
 }
 

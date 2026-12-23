@@ -6,6 +6,7 @@ import (
 	"time"
 
 	teams "github.com/eduvhc/tms/teams"
+	toolkitcli "github.com/eduvhc/toolkit/cli"
 )
 
 func (a *App) calendarCommand(ctx context.Context, args []string) int {
@@ -31,7 +32,7 @@ func (a *App) calendarCommand(ctx context.Context, args []string) int {
 		return 2
 	}
 	now := time.Now().In(location)
-	from, err := parseWhen(*fromFlag, location, now)
+	from, err := toolkitcli.ParseWhen(*fromFlag, location, now)
 	if err != nil {
 		fmt.Fprintf(a.err, readFailedFmt+"\n", err)
 		return 2

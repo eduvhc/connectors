@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"github.com/eduvhc/tms/internal/app"
 	"github.com/eduvhc/tms/internal/cache/sqlite"
 	teams "github.com/eduvhc/tms/teams"
+	toolkitcli "github.com/eduvhc/toolkit/cli"
 )
 
 const cacheDirEnv = "TMS_CACHE_DIR"
@@ -25,8 +27,21 @@ func openSQLiteStore(cfg teams.Config) (app.Store, error) {
 	return sqlite.Open(cachePath(cfg))
 }
 
+func openSQLiteReadOnlyStore(cfg teams.Config) (app.Store, error) {
+	return sqlite.OpenReadOnly(cachePath(cfg))
+}
+
 func (a *App) withStore(cfg teams.Config, fn func(app.Store) int) int {
 	store, err := a.openStore(cfg)
+	if err != nil {
+		return a.readError(err)
+	}
+	defer store.Close()
+	return fn(store)
+}
+
+func (a *App) withReadStore(cfg teams.Config, fn func(app.Store) int) int {
+	store, err := a.openReadStore(cfg)
 	if err != nil {
 		return a.readError(err)
 	}
@@ -38,7 +53,7 @@ func (a *App) withService(cfg teams.Config, cached bool, fn func(*app.Service) i
 	if !cached {
 		return fn(app.NewService(a.client(cfg), nil))
 	}
-	return a.withStore(cfg, func(store app.Store) int {
+	return a.withReadStore(cfg, func(store app.Store) int {
 		return fn(app.NewService(nil, store))
 	})
 }
@@ -49,7 +64,7 @@ func (a *App) syncCommand(ctx context.Context, args []string) int {
 	conversationLimit := fs.Int(limitFlag, app.DefaultSyncConversations, "number of conversations")
 	messageLimit := fs.Int(messagesFlag, app.DefaultSyncMessages, "messages per conversation")
 	valueFlags := map[string]bool{conversationFlag: true, limitFlag: true, messagesFlag: true}
-	if fs.Parse(reorderFlags(args, valueFlags)) != nil {
+	if fs.Parse(toolkitcli.ReorderFlags(args, valueFlags)) != nil {
 		return 2
 	}
 	if fs.NArg() != 0 {
@@ -109,7 +124,7 @@ func (a *App) cacheCommand(ctx context.Context, args []string) int {
 
 func (a *App) cacheStatusCommand(ctx context.Context, args []string) int {
 	fs, asJSON := a.newFlags("cache status")
-	if fs.Parse(reorderFlags(args, nil)) != nil {
+	if fs.Parse(toolkitcli.ReorderFlags(args, nil)) != nil {
 		return 2
 	}
 	if fs.NArg() != 0 {
@@ -117,25 +132,32 @@ func (a *App) cacheStatusCommand(ctx context.Context, args []string) int {
 		return 2
 	}
 	cfg := teams.DefaultConfig()
-	return a.withStore(cfg, func(store app.Store) int {
-		status, err := app.NewService(nil, store).Status(ctx)
+	var status app.CacheStatus
+	store, err := a.openReadStore(cfg)
+	if errors.Is(err, app.ErrCacheNotFound) {
+		status = app.CacheStatus{Path: cachePath(cfg)}
+	} else if err != nil {
+		return a.readError(err)
+	} else {
+		status, err = app.NewService(nil, store).Status(ctx)
+		_ = store.Close()
 		if err != nil {
 			return a.readError(err)
 		}
-		if *asJSON {
-			a.writeJSON(status)
-			return 0
-		}
-		fmt.Fprintf(a.out, "Cache: %s\nConversations: %d\nMessages: %d\nPeople: %d\n",
-			status.Path, status.Conversations, status.Messages, status.People)
+	}
+	if *asJSON {
+		a.writeJSON(status)
 		return 0
-	})
+	}
+	fmt.Fprintf(a.out, "Cache: %s\nConversations: %d\nMessages: %d\nPeople: %d\n",
+		status.Path, status.Conversations, status.Messages, status.People)
+	return 0
 }
 
 func (a *App) cacheClearCommand(ctx context.Context, args []string) int {
 	fs, asJSON := a.newFlags("cache clear")
 	conversation := fs.String(conversationFlag, "", "clear one conversation")
-	if fs.Parse(reorderFlags(args, map[string]bool{conversationFlag: true})) != nil {
+	if fs.Parse(toolkitcli.ReorderFlags(args, map[string]bool{conversationFlag: true})) != nil {
 		return 2
 	}
 	if fs.NArg() != 0 {

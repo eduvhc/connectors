@@ -33,6 +33,7 @@ type Message struct {
 	MessageType    string `json:"messageType,omitempty"`
 	Time           string `json:"time,omitempty"`
 	SequenceID     string `json:"sequenceId,omitempty"`
+	ReplyCount     int    `json:"replyCount,omitempty"`
 }
 
 type MessageOptions struct {
@@ -93,10 +94,12 @@ type CalendarEvent struct {
 	Response    string    `json:"response,omitempty"`
 	WebLink     string    `json:"webLink,omitempty"`
 	BodyPreview string    `json:"bodyPreview,omitempty"`
+	Body        string    `json:"body,omitempty"`
 }
 
 type CalendarOptions struct {
-	From  time.Time
-	Until time.Time
-	Limit int
+	From        time.Time
+	Until       time.Time
+	Limit       int
+	IncludeBody bool
 }

@@ -51,6 +51,7 @@ const (
 	graphPeopleSelect         = "id,displayName,mail,userPrincipalName,jobTitle,department"
 	graphChannelsSelect       = "id,displayName,description,membershipType,webUrl"
 	graphCalendarSelect       = "id,subject,start,end,organizer,location,onlineMeeting,isAllDay,showAs,responseStatus,webLink,bodyPreview"
+	graphCalendarSelectBody   = graphCalendarSelect + ",body"
 	graphCalendarOrder        = "start/dateTime"
 	graphDateTimeFormat       = "2006-01-02T15:04:05Z"
 	channelThreadSuffix       = "@thread.tacv2"
@@ -79,7 +80,5 @@ const (
 
 	tokenFileName     = "token.json"
 	tokenLockFileName = "token.lock"
-	tokenTempSuffix   = ".new"
 	privateFileMode   = 0o600
-	privateDirMode    = 0o700
 )

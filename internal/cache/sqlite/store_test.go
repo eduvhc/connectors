@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/eduvhc/tms/internal/app"
@@ -369,5 +370,44 @@ func TestStatusAndClear(t *testing.T) {
 	}
 	if _, err := os.Stat(store.path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("stat cache: %v", err)
+	}
+}
+
+func TestOpenReadOnly(t *testing.T) {
+	store, path := openTestStore(t)
+	ctx := context.Background()
+	if err := store.UpsertConversations(ctx, []teams.Conversation{{ID: "conv1", Kind: teams.ConversationKindChat, Topic: "Read only"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	readOnly, err := OpenReadOnly(path)
+	if err != nil {
+		t.Fatalf("open read only: %v", err)
+	}
+	defer readOnly.Close()
+	conversations, err := readOnly.Conversations(ctx, app.ConversationQuery{})
+	if err != nil || len(conversations) != 1 || conversations[0].Topic != "Read only" {
+		t.Fatalf("read only conversations = %+v err=%v", conversations, err)
+	}
+	if err := readOnly.UpsertConversations(ctx, []teams.Conversation{{ID: "conv2", Kind: teams.ConversationKindChat}}); err == nil {
+		t.Fatal("read only upsert should fail")
+	}
+	if err := readOnly.Clear(ctx, ""); err == nil {
+		t.Fatal("read only clear should fail")
+	}
+
+	missing := filepath.Join(t.TempDir(), "missing.db")
+	if _, err := OpenReadOnly(missing); !errors.Is(err, app.ErrCacheNotFound) {
+		t.Fatalf("missing error = %v", err)
+	}
+
+	old := filepath.Join(t.TempDir(), "old.db")
+	if err := os.WriteFile(old, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenReadOnly(old); err == nil || !strings.Contains(err.Error(), "run tms sync") {
+		t.Fatalf("old schema error = %v", err)
 	}
 }

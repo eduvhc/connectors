@@ -7,6 +7,7 @@ import (
 
 	"github.com/eduvhc/tms/internal/app"
 	teams "github.com/eduvhc/tms/teams"
+	toolkitcli "github.com/eduvhc/toolkit/cli"
 )
 
 func (a *App) chatsCommand(ctx context.Context, args []string) int {
@@ -44,7 +45,7 @@ func (a *App) chatsCommand(ctx context.Context, args []string) int {
 			}
 			line := name
 			if chat.LastMessage != nil {
-				preview := oneLine(chat.LastMessage.Text, 80)
+				preview := toolkitcli.OneLine(chat.LastMessage.Text, 80)
 				if when := shortTime(chat.LastMessage.Time); when != "" {
 					line = when + "  " + line
 				}

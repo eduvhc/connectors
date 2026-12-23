@@ -50,6 +50,7 @@ tms presence status [--json]
 tms sync [--json] [--conversation ID] [--limit 25] [--messages 50]
 tms cache status [--json]
 tms cache clear [--conversation ID] [--json]
+tms mcp [--http ADDR]
 tms update [--check] [--json]
 tms --version
 ```
@@ -64,9 +65,44 @@ tms --version
 - `sync` — explicitly copies recent conversations, messages and sender names into the local cache using read-only Teams calls. `--conversation` narrows to one chat or channel link/ID; `--limit` and `--messages` bound the work. A failed conversation is reported without stopping the rest, and the command exits 1 when any conversation failed.
 - `cache status` — shows the cache file path and row counts.
 - `cache clear` — deletes all cached rows, or one conversation’s rows and metadata, then compacts the database.
+- `mcp` — runs a read-only MCP server over stdio by default, or Streamable HTTP with `--http ADDR`. It exposes `status`, `chats`, `channels`, `messages`, `people`, `calendar`, `presence`, `sync` and `cache_status`; `login`, `update` and `cache clear` stay CLI-only.
 - `update` — checks the latest GitHub release and updates a direct install in place after verifying its SHA-256 checksum. `--check` only reports availability for any build. Homebrew installs stay under Homebrew, and development builds are refused when applying an update.
 
 Data goes to stdout and errors to stderr. Add `--json` for stable structured output.
+
+## MCP server
+
+`tms mcp` serves the same read-only Teams content and typed operations over the Model Context Protocol, in the same binary and with the same sign-in and cache as the CLI. It does not expose `login`, `update`, `cache clear` or presence writes.
+
+```bash
+tms mcp
+tms mcp --http 127.0.0.1:8765
+```
+
+- Stdio mode is spawned on demand by a client such as OpenCode or ZeroClaw and exits when the client closes it.
+- HTTP mode serves Streamable HTTP at `/mcp` and an unauthenticated `GET /healthz`. It requires `TMS_MCP_TOKEN`, or a file path in `TMS_MCP_TOKEN_FILE`, and refuses to start without one. A blank address or one beginning with `:` binds to `127.0.0.1:8765`.
+- Every tool is annotated `readOnlyHint` and `openWorldHint`. Results are compact JSON capped at about 16 KB; when trimmed they include `truncated: true` and a `hint`. Integer inputs accept numbers and numeric strings.
+- Messages strip HTML, quote blocks and signatures where detected; message reply counts and calendar bodies are only included when available or requested (`include_body`).
+- Sign-in failures return a tool error telling you to run `tms login` on the machine holding the sign-in. MCP never starts a device-code flow.
+- The server uses the same `TMS_DATA_DIR`, `token.lock` rotation and `cache.db` as the CLI, so concurrent CLI and MCP calls share one sign-in safely.
+- Each tool call emits one OpenTelemetry span with the tool name, duration and result size; no message contents.
+
+An OpenCode local server entry:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "tms": {
+        "type": "local",
+        "command": ["tms", "mcp"]
+      }
+    }
+  }
+}
+```
+
+Behind a remote gateway, run `tms mcp --http` on the machine that owns the sign-in and protect it with `TMS_MCP_TOKEN` or `TMS_MCP_TOKEN_FILE`.
 
 ## Updating
 
@@ -99,8 +135,8 @@ tms people find "Rui" --cached --json
 The cache is SQLite at `TMS_CACHE_DIR/cache.db`, or `<data dir>/cache/cache.db` by default (`~/.local/state/tms/cache/cache.db`). It stores chat/channel metadata, messages, people extracted from message senders and per-conversation sync state; internal notification threads are skipped. Attachments and photos are not cached yet.
 
 - Sync upserts messages and conversations by ID, so repeated runs are safe and edited messages replace cached rows.
-- `--cached` performs no network or sign-in calls. `messages --cached --from` can use a name/email resolved from cached senders or an MRI directly; cached results are whatever was synced, so `--scan-limit` does not apply.
-- `cache status` opens the cache read/write and reports zero counts when it is empty. `cache clear` deletes rows, runs `VACUUM` and truncates the WAL; it is the way to remove cached content from disk.
+- `--cached` performs no network or sign-in calls and opens the cache read-only (`mode=ro` plus `query_only`). Run `tms sync` first; a missing or old cache returns a hint to sync. `messages --cached --from` can use a name/email resolved from cached senders or an MRI directly; cached results are whatever was synced, so `--scan-limit` does not apply.
+- `cache status` reads the cache read-only and reports zero counts when it has not been created yet. `cache clear` deletes rows, runs `VACUUM` and truncates the WAL; it is the way to remove cached content from disk.
 - The cache directory is created `0700` and the database `0600`. Cache content is never logged, exported through telemetry or sent anywhere else.
 
 ## Agent skills
@@ -197,6 +233,7 @@ It emits HTTP spans plus `tms.client.requests` and `tms.client.request.duration`
 | `internal/app/` | Kernel use cases and ports (`Source`, `Store`): sync, cached reads, people resolution, cache status/clear |
 | `internal/cache/sqlite/` | SQLite adapter behind `app.Store`, versioned migrations and WAL |
 | `internal/update/` | Self-update kernel: release lookup, checksum/archive verification, atomic replacement and install-method detection |
+| `internal/mcp/` | MCP tool adapter: typed read-only tools, compact results, limits and safe errors over `internal/app` and `teams` |
 | `internal/cli/` | Presentation adapter: command app, one file per command; `App` accepts writers, source, store and updater |
 | `cmd/tms/main.go` | Tiny entry point that calls `cli.Main` |
 
@@ -220,4 +257,4 @@ go test ./...
 go vet ./...
 ```
 
-The public SDK is the `teams` package (`github.com/eduvhc/tms/teams`), use cases and ports live in `internal/app`, storage is an adapter in `internal/cache/sqlite`, self-update lives in `internal/update` behind `Source` and `Installer` ports, and the command app is `internal/cli` behind a small `Backend` interface with `cmd/tms/main.go` as the tiny entry point. API endpoint notes are in [`docs/upstream-api.md`](docs/upstream-api.md). This is an unofficial project, not affiliated with Microsoft; use it only with accounts you are authorized to use and in line with your organization's policies.
+The public SDK is the `teams` package (`github.com/eduvhc/tms/teams`), use cases and ports live in `internal/app`, storage is an adapter in `internal/cache/sqlite`, self-update lives in `internal/update` behind `Source` and `Installer` ports, the MCP tools are in `internal/mcp`, and the command app is `internal/cli` behind a small `Backend` interface with `cmd/tms/main.go` as the tiny entry point. CLI helpers and the MCP server plumbing come from [`github.com/eduvhc/toolkit`](https://github.com/eduvhc/toolkit). API endpoint notes are in [`docs/upstream-api.md`](docs/upstream-api.md). This is an unofficial project, not affiliated with Microsoft; use it only with accounts you are authorized to use and in line with your organization's policies.

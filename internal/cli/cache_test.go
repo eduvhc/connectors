@@ -156,13 +156,15 @@ func newHarness(backend *fakeBackend, store app.Store) *cliHarness {
 		harness.clientCalls++
 		return backend
 	}
-	harness.app.openStore = func(teams.Config) (app.Store, error) {
+	open := func(teams.Config) (app.Store, error) {
 		harness.storeCalls++
 		if store == nil {
 			return nil, errors.New("unexpected cache access")
 		}
 		return store, nil
 	}
+	harness.app.openStore = open
+	harness.app.openReadStore = open
 	return harness
 }
 
@@ -438,6 +440,9 @@ func TestSyncAndCachedReadsWithSQLite(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state", "cache", "cache.db")
 	harness.app.openStore = func(teams.Config) (app.Store, error) {
 		return sqlite.Open(path)
+	}
+	harness.app.openReadStore = func(teams.Config) (app.Store, error) {
+		return sqlite.OpenReadOnly(path)
 	}
 	if code := harness.run("sync", "--json"); code != 0 {
 		t.Fatalf("sqlite sync failed: %d %s", code, harness.err.String())

@@ -132,7 +132,7 @@ func TestMessagesPaginationThreadAndFields(t *testing.T) {
 		writeTestJSON(w, map[string]any{
 			"messages": []map[string]any{
 				{"id": "m3", "content": "<p>newest <b>one</b></p>", "from": map[string]any{"mri": "8:orgid:a", "displayName": "Ana"}, "originalarrivaltime": 1766400300000.0, "messagetype": "RichText/Html", "sequenceId": 3},
-				{"id": "m2", "content": "middle", "from": "8:orgid:c", "imdisplayname": "Cid", "composetime": "2026-12-22T10:01:00Z", "messagetype": "Text", "sequenceId": 2},
+				{"id": "m2", "content": "middle", "from": "8:orgid:c", "imdisplayname": "Cid", "composetime": "2026-12-22T10:01:00Z", "messagetype": "Text", "sequenceId": 2, "replyCount": 4},
 			},
 			"_metadata": map[string]any{
 				"backwardLink": m.base + "/chat/v1/users/ME/conversations/19%3Aa%40unq.gbl.spaces%3Bmessageid%3Droot/messages?syncState=older",
@@ -154,7 +154,7 @@ func TestMessagesPaginationThreadAndFields(t *testing.T) {
 	if messages[2].Text != "newest one" || messages[2].Sender != "8:orgid:a" || messages[2].SenderName != "Ana" {
 		t.Fatalf("message conversion failed: %+v", messages[2])
 	}
-	if messages[1].SenderName != "Cid" || messages[1].Time == "" || messages[1].SequenceID != "2" {
+	if messages[1].SenderName != "Cid" || messages[1].Time == "" || messages[1].SequenceID != "2" || messages[1].ReplyCount != 4 {
 		t.Fatalf("message fallbacks failed: %+v", messages[1])
 	}
 }
@@ -235,6 +235,15 @@ func TestCalendarPaginationRetryAndPrefer(t *testing.T) {
 			http.Error(w, "missing window", http.StatusBadRequest)
 			return
 		}
+		if strings.HasSuffix(r.URL.Query().Get("$select"), ",body") {
+			writeTestJSON(w, map[string]any{"value": []map[string]any{{
+				"id": "e-body", "subject": "With body",
+				"start": map[string]any{"dateTime": "2026-12-22T09:00:00.0000000", "timeZone": "UTC"},
+				"end":   map[string]any{"dateTime": "2026-12-22T09:30:00.0000000", "timeZone": "UTC"},
+				"body":  map[string]any{"content": "<p>Full agenda</p>"},
+			}}})
+			return
+		}
 		calendarRequests.Add(1)
 		if r.URL.Query().Get("page") == "2" {
 			if calendarRequests.Load() == 2 {
@@ -286,6 +295,10 @@ func TestCalendarPaginationRetryAndPrefer(t *testing.T) {
 	}
 	if sleeps == 0 {
 		t.Fatal("expected a retry sleep on 429")
+	}
+	withBody, err := client.Calendar(context.Background(), CalendarOptions{From: from, Until: from.AddDate(0, 0, 1), IncludeBody: true})
+	if err != nil || len(withBody) != 1 || withBody[0].Body != "Full agenda" {
+		t.Fatalf("include body events = %+v err=%v", withBody, err)
 	}
 }
 

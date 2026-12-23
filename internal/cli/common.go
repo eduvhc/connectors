@@ -1,9 +1,10 @@
 package cli
 
 import (
-	"encoding/json"
 	"flag"
 	"fmt"
+
+	toolkitcli "github.com/eduvhc/toolkit/cli"
 )
 
 const (
@@ -30,12 +31,9 @@ func (a *App) newFlags(name string) (*flag.FlagSet, *bool) {
 }
 
 func (a *App) writeJSON(value any) {
-	encoded, err := json.MarshalIndent(value, "", "  ")
-	if err != nil {
+	if err := toolkitcli.WriteJSON(a.out, value); err != nil {
 		fmt.Fprintf(a.err, readFailedFmt+"\n", err)
-		return
 	}
-	fmt.Fprintln(a.out, string(encoded))
 }
 
 func (a *App) readError(err error) int {

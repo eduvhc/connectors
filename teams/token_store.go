@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	toolkitcli "github.com/eduvhc/toolkit/cli"
 )
 
 type CachedToken struct {
@@ -30,10 +32,7 @@ type TokenDocument struct {
 }
 
 func (s *Session) ensureDataDir() error {
-	if err := os.MkdirAll(s.cfg.DataDir, privateDirMode); err != nil {
-		return err
-	}
-	return os.Chmod(s.cfg.DataDir, privateDirMode)
+	return toolkitcli.EnsurePrivateDir(s.cfg.DataDir)
 }
 
 func (s *Session) tokenPath() string {
@@ -46,6 +45,10 @@ func (s *Session) lock() (*os.File, error) {
 	}
 	file, err := os.OpenFile(filepath.Join(s.cfg.DataDir, tokenLockFileName), os.O_CREATE|os.O_RDWR, privateFileMode)
 	if err != nil {
+		return nil, err
+	}
+	if err := file.Chmod(privateFileMode); err != nil {
+		file.Close()
 		return nil, err
 	}
 	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
@@ -136,36 +139,12 @@ func (s *Session) credentialsToken() (TokenDocument, bool) {
 }
 
 func (s *Session) saveToken(doc TokenDocument) error {
-	if err := s.ensureDataDir(); err != nil {
-		return err
-	}
 	encoded, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return err
 	}
 	encoded = append(encoded, '\n')
-	target := s.tokenPath()
-	temporary := target + tokenTempSuffix
-	file, err := os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, privateFileMode)
-	if err != nil {
-		return err
-	}
-	if _, err := file.Write(encoded); err != nil {
-		file.Close()
-		return err
-	}
-	if err := file.Chmod(privateFileMode); err != nil {
-		file.Close()
-		return err
-	}
-	if err := file.Sync(); err != nil {
-		file.Close()
-		return err
-	}
-	if err := file.Close(); err != nil {
-		return err
-	}
-	return os.Rename(temporary, target)
+	return toolkitcli.WritePrivateFile(s.tokenPath(), encoded)
 }
 
 func (s *Session) updateToken(update func(*TokenDocument) error) error {

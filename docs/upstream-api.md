@@ -82,6 +82,7 @@ Graph calls use `Authorization: Bearer {graphToken}` and `Accept: application/js
 | List calendar events | `GET https://graph.microsoft.com/v1.0/me/calendarView?startDateTime={start}&endDateTime={end}&$select=...&$orderby=start/dateTime&$top={n}` |
 
 - Follow `@odata.nextLink` for teams, channels and calendar events.
+- Calendar `$select` includes `body` only when `CalendarOptions.IncludeBody` is set; the default request selects `bodyPreview` only.
 - Do not send `$top` to `me/joinedTeams`; it returns HTTP 400.
 - Set `Prefer: outlook.timezone="{IANA zone}"` on calendar requests.
 - Graph `/me/chats` is not used: the Teams client token does not carry `Chat.Read`. Chat history comes from the chat service instead.
@@ -124,7 +125,7 @@ The upstream payload carries `id`, `type`, `threadProperties`, `memberProperties
 
 ### Message
 
-Upstream fields include `id`, `content` (HTML for `RichText/Html`), `contenttype`, `messagetype`, `imdisplayname`, `from` (string MRI or object), `originalarrivaltime` (number or string), `composetime`, `sequenceId` and, on channels, `rootMessageId`.
+Upstream fields include `id`, `content` (HTML for `RichText/Html`), `contenttype`, `messagetype`, `imdisplayname`, `from` (string MRI or object), `originalarrivaltime` (number or string), `composetime`, `sequenceId`, `replyCount` when present and, on channels, `rootMessageId`.
 
 The SDK exposes:
 
@@ -136,11 +137,12 @@ The SDK exposes:
 | `sender`, `senderName` | Sender MRI and display name |
 | `content`, `text` | Raw HTML and plain-text rendering |
 | `time` | RFC 3339 timestamp |
+| `replyCount` | Reply count when upstream sends one |
 | `contentType`, `messageType`, `sequenceId` | Upstream metadata |
 
 ### Calendar event
 
-Fields mapped from Graph: `id`, `subject`, `start` and `end` (`dateTime`, `timeZone`), `organizer` (`name`, `address`), `location`, `online`, `joinUrl`, `isAllDay`, `showAs`, `response`, `webLink` and `bodyPreview`.
+Fields mapped from Graph: `id`, `subject`, `start` and `end` (`dateTime`, `timeZone`), `organizer` (`name`, `address`), `location`, `online`, `joinUrl`, `isAllDay`, `showAs`, `response`, `webLink`, `bodyPreview` and `body` when requested with `IncludeBody`.
 
 ### Person
 
