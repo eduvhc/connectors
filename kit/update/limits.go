@@ -22,7 +22,14 @@ const (
 	maxArchiveSize  = 128 << 20
 	maxBinarySize   = 128 << 20
 
-	requestTimeout        = 2 * time.Minute
+	dialTimeout         = 10 * time.Second
+	headerTimeout       = 30 * time.Second
+	listTimeout         = 2 * time.Minute
+	downloadTimeout     = 15 * time.Minute
+	downloadIdleTimeout = 30 * time.Second
+	maxReleasePages     = 10
+	maxRedirects        = 10
+
 	defaultExecutableMode = os.FileMode(0o755)
 	maxErrorBodyBytes     = 4 << 10
 )
