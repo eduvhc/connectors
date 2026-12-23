@@ -14,6 +14,7 @@ type calendarInput struct {
 	Days        int    `json:"days,omitempty" jsonschema:"number of days, 1 to 14"`
 	Timezone    string `json:"timezone,omitempty" jsonschema:"IANA time zone"`
 	IncludeBody bool   `json:"include_body,omitempty" jsonschema:"include the event body when true"`
+	IncludeLink bool   `json:"include_link,omitempty" jsonschema:"include the join link when true"`
 }
 
 type calendarItem struct {
@@ -82,9 +83,11 @@ func (t *toolset) calendar(ctx context.Context, input calendarInput) (calendarOu
 			Start:     formatEventTime(event.Start.DateTime, location),
 			End:       formatEventTime(event.End.DateTime, location),
 			Organizer: organizer,
-			JoinURL:   event.JoinURL,
 			Location:  event.Location,
 			Response:  event.Response,
+		}
+		if input.IncludeLink {
+			item.JoinURL = event.JoinURL
 		}
 		if input.IncludeBody {
 			item.Body = event.Body

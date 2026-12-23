@@ -412,11 +412,14 @@ func TestCalendarDefaultsCapsAndBody(t *testing.T) {
 		t.Fatalf("calendar options = %+v", options)
 	}
 	event := events[0].(map[string]any)
-	if event["subject"] != "Standup" || event["organizer"] != "Ana" || event["joinUrl"] != "https://teams.example/join" || event["response"] != "accepted" {
+	if event["subject"] != "Standup" || event["organizer"] != "Ana" || event["response"] != "accepted" {
 		t.Fatalf("event = %+v", event)
 	}
 	if _, exists := event["body"]; exists {
 		t.Fatalf("body should be omitted: %+v", event)
+	}
+	if _, exists := event["joinUrl"]; exists {
+		t.Fatalf("join link should be omitted: %+v", event)
 	}
 
 	text, isError = harness.call(t, "calendar", map[string]any{
@@ -424,6 +427,7 @@ func TestCalendarDefaultsCapsAndBody(t *testing.T) {
 		"days":         "2",
 		"timezone":     "Europe/Lisbon",
 		"include_body": true,
+		"include_link": true,
 	})
 	if isError {
 		t.Fatalf("calendar explicit error: %s", text)
@@ -431,7 +435,7 @@ func TestCalendarDefaultsCapsAndBody(t *testing.T) {
 	output = decode[map[string]any](t, text)
 	events, _ = output["events"].([]any)
 	event = events[0].(map[string]any)
-	if event["start"] != "2026-07-01T09:00:00+01:00" || event["end"] != "2026-07-01T09:30:00+01:00" || event["body"] != "Agenda" {
+	if event["start"] != "2026-07-01T09:00:00+01:00" || event["end"] != "2026-07-01T09:30:00+01:00" || event["body"] != "Agenda" || event["joinUrl"] != "https://teams.example/join" {
 		t.Fatalf("explicit event = %+v", event)
 	}
 	options = fake.calendarOptions[len(fake.calendarOptions)-1]

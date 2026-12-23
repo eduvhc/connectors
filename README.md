@@ -82,7 +82,7 @@ tms mcp --http 127.0.0.1:8765
 - Stdio mode is spawned on demand by a client such as OpenCode or ZeroClaw and exits when the client closes it.
 - HTTP mode serves Streamable HTTP at `/mcp` and an unauthenticated `GET /healthz`. It requires `TMS_MCP_TOKEN`, or a file path in `TMS_MCP_TOKEN_FILE`, and refuses to start without one. A blank address or one beginning with `:` binds to `127.0.0.1:8765`.
 - Every tool is annotated `readOnlyHint` and `openWorldHint`. Results are compact JSON capped at about 16 KB; when trimmed they include `truncated: true` and a `hint`. Integer inputs accept numbers and numeric strings.
-- Messages strip HTML, quote blocks and signatures where detected; message reply counts and calendar bodies are only included when available or requested (`include_body`).
+- Messages strip HTML, quoted replies, quote blocks and signatures where detected; calendar join links are only included with `include_link`; message reply counts and calendar bodies are only included when available or requested (`include_body`).
 - Sign-in failures return a tool error telling you to run `tms login` on the machine holding the sign-in. MCP never starts a device-code flow.
 - The server uses the same `TMS_DATA_DIR`, `token.lock` rotation and `cache.db` as the CLI, so concurrent CLI and MCP calls share one sign-in safely.
 - Each tool call emits one OpenTelemetry span with the tool name, duration and result size; no message contents.

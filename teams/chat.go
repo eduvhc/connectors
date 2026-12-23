@@ -364,6 +364,7 @@ func parseTimeString(value string) string {
 }
 
 var (
+	htmlReply = regexp.MustCompile(`(?is)<blockquote[^>]*schema\.skype\.com/Reply.*?</blockquote>`)
 	htmlBreak = regexp.MustCompile(`(?i)<(br\s*/?|/p|/div|/li|/tr)>`)
 	htmlTag   = regexp.MustCompile(`(?s)<[^>]*>`)
 	htmlSpace = regexp.MustCompile(`[ \t\r\f\v]+`)
@@ -373,7 +374,8 @@ func htmlToText(content string) string {
 	if content == "" {
 		return ""
 	}
-	text := htmlBreak.ReplaceAllString(content, "\n")
+	text := htmlReply.ReplaceAllString(content, "\n")
+	text = htmlBreak.ReplaceAllString(text, "\n")
 	text = htmlTag.ReplaceAllString(text, "")
 	text = html.UnescapeString(text)
 	text = strings.ReplaceAll(text, "\u00a0", " ")

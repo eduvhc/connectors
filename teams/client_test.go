@@ -363,6 +363,7 @@ func TestHtmlToTextAndParseWhenSmoke(t *testing.T) {
 		"<p>Hello <b>world</b></p><p>Next<br/>line</p>": "Hello world\nNext\nline",
 		"":                 "",
 		"plain &amp; text": "plain & text",
+		`<blockquote itemscope="" itemtype="http://schema.skype.com/Reply" itemid="1"><strong itemprop="mri">Ana</strong><span itemprop="time">1</span><p itemprop="preview">Bom dia</p></blockquote><p>ficou bem</p>`: "ficou bem",
 	}
 	for input, expected := range cases {
 		if got := htmlToText(input); got != expected {
