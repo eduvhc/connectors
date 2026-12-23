@@ -98,7 +98,7 @@ func TestMetricsFollowTheRounds(t *testing.T) {
 	if values["presence.state"][CategoryOnline] != 1 || values["presence.state"][CategoryAway] != 0 {
 		t.Fatalf("state: %v", values["presence.state"])
 	}
-	if values["presence.ticks"][ResultOK] != 1 || values["presence.tick.duration"][""] != 1 {
+	if values["presence.ticks"][ResultOK] != 1 || values["presence.tick.duration"]["round"] != 1 {
 		t.Fatalf("ticks: %v %v", values["presence.ticks"], values["presence.tick.duration"])
 	}
 	if values["presence.working.hours"][""] != 1 || values["presence.last.success"][""] != f.now.Unix() || values["presence.state.since"][""] != f.now.Unix() {

@@ -145,7 +145,7 @@ With an OTLP endpoint set (see [Telemetry](#telemetry)), `presence run` also rep
 | `presence.state.since` | | Unix time the category began |
 | `presence.transitions` | `to`: the categories | Changes of status after the first observation |
 | `presence.ticks` | `result`: `ok`, `failure`, `auth_error` | Rounds of the loop |
-| `presence.tick.duration` | | Seconds a whole round took, in 8 buckets from 50 ms to 10 s |
+| `presence.tick.duration` | `operation`: `round` | Seconds a whole round took, in 8 buckets from 50 ms to 10 s |
 | `presence.consecutive.failures` | | Failed rounds in a row |
 | `presence.last.success` | | Unix time of the last good round, 0 before the first |
 | `presence.health.problem` | `reason`: `auth_expired`, `stuck_away`, `late_available` | 1 while `presence health` would report it |

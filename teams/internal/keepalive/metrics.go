@@ -134,5 +134,5 @@ func (m *Metrics) Tick(result string, elapsed time.Duration) {
 		return
 	}
 	m.ticks.Add(context.Background(), 1, metric.WithAttributes(attribute.String("result", result)))
-	m.duration.Record(context.Background(), elapsed.Seconds())
+	m.duration.Record(context.Background(), elapsed.Seconds(), metric.WithAttributes(attribute.String("operation", "round")))
 }
