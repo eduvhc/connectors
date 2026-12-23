@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/eduvhc/tms/internal/update"
@@ -31,6 +32,11 @@ func (a *App) updateCommand(ctx context.Context, args []string) int {
 		result, err = service.Update(ctx)
 	}
 	if err != nil {
+		var managed *update.ManagedInstallError
+		if *asJSON && errors.As(err, &managed) {
+			a.writeJSON(result)
+			return 1
+		}
 		fmt.Fprintf(a.err, "tms update failed: %v\n", err)
 		return 1
 	}
@@ -41,9 +47,11 @@ func (a *App) updateCommand(ctx context.Context, args []string) int {
 	switch {
 	case result.Updated:
 		fmt.Fprintf(a.out, "Updated tms %s -> %s.\n", result.CurrentVersion, result.LatestVersion)
+	case result.DevBuild:
+		fmt.Fprintf(a.out, "Development build; latest release is %s. Install a release to update.\n", result.LatestVersion)
 	case result.UpdateAvailable:
-		if result.InstallMethod == string(update.InstallHomebrew) {
-			fmt.Fprintf(a.out, "Update available: %s -> %s. Run: %s\n", result.CurrentVersion, result.LatestVersion, update.HomebrewUpgradeCommand)
+		if result.UpdateCommand != "" {
+			fmt.Fprintf(a.out, "Update available: %s -> %s. Run: %s\n", result.CurrentVersion, result.LatestVersion, result.UpdateCommand)
 		} else {
 			fmt.Fprintf(a.out, "Update available: %s -> %s. Run 'tms update' to install it.\n", result.CurrentVersion, result.LatestVersion)
 		}

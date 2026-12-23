@@ -64,7 +64,7 @@ tms --version
 - `sync` — explicitly copies recent conversations, messages and sender names into the local cache using read-only Teams calls. `--conversation` narrows to one chat or channel link/ID; `--limit` and `--messages` bound the work. A failed conversation is reported without stopping the rest, and the command exits 1 when any conversation failed.
 - `cache status` — shows the cache file path and row counts.
 - `cache clear` — deletes all cached rows, or one conversation’s rows and metadata, then compacts the database.
-- `update` — checks the latest GitHub release and updates a direct install in place after verifying its SHA-256 checksum. `--check` only reports availability. Homebrew installs stay under Homebrew, and development builds are refused.
+- `update` — checks the latest GitHub release and updates a direct install in place after verifying its SHA-256 checksum. `--check` only reports availability for any build. Homebrew installs stay under Homebrew, and development builds are refused when applying an update.
 
 Data goes to stdout and errors to stderr. Add `--json` for stable structured output.
 
@@ -80,9 +80,9 @@ tms update --json
 
 `tms update` resolves the latest published GitHub release, compares semantic versions, downloads the archive for the current OS/architecture and its checksums manifest, verifies SHA-256, extracts the binary and replaces the executable atomically. Failed checks or downloads leave the current binary untouched.
 
-- `--check` reports `currentVersion`, `latestVersion`, `updateAvailable` and `installMethod` without downloading or replacing anything.
-- Homebrew installs (`Caskroom`/`Cellar`) are not overwritten; use `brew upgrade --cask eduvhc/tap/tms`. `tms update --check` still reports availability with `installMethod: "homebrew"`.
-- Development builds (`tms --version` prints `dev`) are refused so a checkout or `go run` binary is never replaced.
+- `--check` reports `currentVersion`, `latestVersion`, `updateAvailable`, `installMethod`, `devBuild` and `updateCommand` when relevant, without downloading or replacing anything.
+- Homebrew installs (`Caskroom`/`Cellar`) are not overwritten; use `brew upgrade --cask eduvhc/tap/tms`. `tms update --check` reports availability with `installMethod: "homebrew"` and `updateCommand`, and `tms update --json` returns that structured refusal with exit 1.
+- Development builds (`tms --version` prints `dev`) can use `--check` to see the latest release (`devBuild: true`); `tms update` refuses so a checkout or `go run` binary is never replaced.
 - Updates run only when `tms update` is invoked. No command checks or installs updates in the background, and update requests need no Teams sign-in.
 
 ## Local cache

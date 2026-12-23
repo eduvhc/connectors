@@ -441,14 +441,23 @@ func TestUpdaterRefusesDevManagedAndUnsupported(t *testing.T) {
 	source := &fakeSource{release: Release{Version: "0.7.0"}}
 	installer := &fakeInstaller{target: Target{Path: "/tmp/tms", Method: InstallDirect, Mode: 0o755}}
 	updater := &Updater{version: "dev", goos: "darwin", goarch: "arm64", source: source, installer: installer}
-	if _, err := updater.Check(context.Background()); !errors.Is(err, ErrDevBuild) {
+	check, err := updater.Check(context.Background())
+	if err != nil {
 		t.Fatalf("dev check error = %v", err)
 	}
+	if !check.DevBuild || !check.UpdateAvailable || check.CurrentVersion != "dev" || check.LatestVersion != "0.7.0" || check.InstallMethod != InstallDirect {
+		t.Fatalf("dev check = %+v", check)
+	}
+	if source.latestCalls != 1 || installer.resolveCalls != 1 || installer.replaceCalls != 0 {
+		t.Fatalf("dev check calls: source=%d installer=%d replace=%d", source.latestCalls, installer.resolveCalls, installer.replaceCalls)
+	}
+	source.latestCalls = 0
+	installer.resolveCalls = 0
 	if _, err := updater.Update(context.Background()); !errors.Is(err, ErrDevBuild) {
 		t.Fatalf("dev update error = %v", err)
 	}
 	if source.latestCalls != 0 || installer.resolveCalls != 0 {
-		t.Fatalf("dev build should fail before network and path resolution: source=%d installer=%d", source.latestCalls, installer.resolveCalls)
+		t.Fatalf("dev update should fail before network and path resolution: source=%d installer=%d", source.latestCalls, installer.resolveCalls)
 	}
 
 	updater.version = "0.6.0"
@@ -463,16 +472,20 @@ func TestUpdaterRefusesDevManagedAndUnsupported(t *testing.T) {
 
 	updater.goos = "darwin"
 	installer.target = Target{Path: "/opt/homebrew/Caskroom/tms/0.6.0/tms", Method: InstallHomebrew, Mode: 0o755}
-	check, err := updater.Check(context.Background())
-	if err != nil || check.InstallMethod != "homebrew" || !check.UpdateAvailable {
+	check, err = updater.Check(context.Background())
+	if err != nil || check.InstallMethod != InstallHomebrew || check.UpdateCommand != HomebrewUpgradeCommand || !check.UpdateAvailable {
 		t.Fatalf("managed check = %+v, %v", check, err)
 	}
 	source.latestCalls = 0
 	source.downloads = nil
-	_, err = updater.Update(context.Background())
+	installer.replaceCalls = 0
+	result, err := updater.Update(context.Background())
 	var managed *ManagedInstallError
 	if !errors.As(err, &managed) || managed.Command != HomebrewUpgradeCommand {
 		t.Fatalf("managed update error = %v", err)
+	}
+	if result.CurrentVersion != "0.6.0" || result.InstallMethod != InstallHomebrew || result.UpdateCommand != HomebrewUpgradeCommand || result.LatestVersion != "" {
+		t.Fatalf("managed update result = %+v", result)
 	}
 	if source.latestCalls != 0 || len(source.downloads) != 0 || installer.replaceCalls != 0 {
 		t.Fatalf("managed update should fail before network: latest=%d downloads=%d replace=%d", source.latestCalls, len(source.downloads), installer.replaceCalls)

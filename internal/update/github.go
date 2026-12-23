@@ -39,31 +39,17 @@ type githubRelease struct {
 	Assets  []githubAsset `json:"assets"`
 }
 
-func (g *GitHubSource) httpClient() *http.Client {
-	if g.client != nil {
-		return g.client
-	}
-	return &http.Client{Timeout: requestTimeout}
-}
-
 func (g *GitHubSource) request(ctx context.Context, target string) (*http.Request, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return nil, err
 	}
-	request.Header.Set("User-Agent", userAgentOrFallback(g.userAgent))
+	request.Header.Set("User-Agent", g.userAgent)
 	return request, nil
 }
 
-func userAgentOrFallback(value string) string {
-	if value == "" {
-		return userAgentPrefix
-	}
-	return value
-}
-
 func statusError(response *http.Response) error {
-	body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
+	body, _ := io.ReadAll(io.LimitReader(response.Body, maxErrorBodyBytes))
 	var payload struct {
 		Message string `json:"message"`
 	}
@@ -86,7 +72,7 @@ func (g *GitHubSource) Latest(ctx context.Context) (Release, error) {
 	}
 	request.Header.Set("Accept", githubAccept)
 	request.Header.Set("X-GitHub-Api-Version", githubAPIVer)
-	response, err := g.httpClient().Do(request)
+	response, err := g.client.Do(request)
 	if err != nil {
 		return Release{}, fmt.Errorf("check latest release: %w", err)
 	}
@@ -125,7 +111,7 @@ func (g *GitHubSource) Download(ctx context.Context, assetURL string, limit int6
 		return nil, fmt.Errorf("download release asset: %w", err)
 	}
 	request.Header.Set("Accept", "application/octet-stream")
-	response, err := g.httpClient().Do(request)
+	response, err := g.client.Do(request)
 	if err != nil {
 		return nil, fmt.Errorf("download release asset: %w", err)
 	}

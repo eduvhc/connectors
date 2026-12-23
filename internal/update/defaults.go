@@ -27,6 +27,7 @@ const (
 
 	requestTimeout        = 2 * time.Minute
 	defaultExecutableMode = os.FileMode(0o755)
+	maxErrorBodyBytes     = 4 << 10
 )
 
 func archiveAssetName(version, goos, goarch string) string {

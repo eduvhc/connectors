@@ -33,11 +33,7 @@ type FileInstaller struct {
 }
 
 func DefaultInstaller() *FileInstaller {
-	return &FileInstaller{
-		Executable:   os.Executable,
-		EvalSymlinks: filepath.EvalSymlinks,
-		Stat:         os.Stat,
-	}
+	return &FileInstaller{}
 }
 
 func (i *FileInstaller) executable() func() (string, error) {
@@ -59,6 +55,13 @@ func (i *FileInstaller) stat() func(string) (os.FileInfo, error) {
 		return i.Stat
 	}
 	return os.Stat
+}
+
+func executableMode(mode os.FileMode) os.FileMode {
+	if mode == 0 {
+		return defaultExecutableMode
+	}
+	return mode
 }
 
 func DetectInstallMethod(path string) InstallMethod {
@@ -85,16 +88,12 @@ func (i *FileInstaller) Resolve() (Target, error) {
 	if !info.Mode().IsRegular() {
 		return Target{}, fmt.Errorf("executable %s is not a regular file", resolved)
 	}
-	mode := info.Mode().Perm()
-	if mode == 0 {
-		mode = defaultExecutableMode
-	}
-	return Target{Path: resolved, Method: DetectInstallMethod(resolved), Mode: mode}, nil
+	return Target{Path: resolved, Method: DetectInstallMethod(resolved), Mode: executableMode(info.Mode().Perm())}, nil
 }
 
 func (i *FileInstaller) Replace(target Target, binary []byte) error {
-	if target.Method == InstallHomebrew {
-		return &ManagedInstallError{Method: target.Method, Command: HomebrewUpgradeCommand}
+	if err := rejectManagedTarget(target); err != nil {
+		return err
 	}
 	if strings.TrimSpace(target.Path) == "" {
 		return errors.New("update target path is required")
@@ -115,11 +114,7 @@ func (i *FileInstaller) Replace(target Target, binary []byte) error {
 			_ = os.Remove(tempName)
 		}
 	}()
-	mode := target.Mode
-	if mode == 0 {
-		mode = defaultExecutableMode
-	}
-	if err := temp.Chmod(mode); err != nil {
+	if err := temp.Chmod(executableMode(target.Mode)); err != nil {
 		_ = temp.Close()
 		return fmt.Errorf("set staged update mode: %w", err)
 	}

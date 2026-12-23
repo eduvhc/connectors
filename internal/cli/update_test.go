@@ -124,10 +124,16 @@ func TestUpdateCommandHumanOutputs(t *testing.T) {
 		t.Fatalf("available output = %d %q", code, harness.out.String())
 	}
 
-	homebrew := &fakeUpdateService{checkResult: update.Result{CurrentVersion: "0.6.0", LatestVersion: "0.7.0", UpdateAvailable: true, InstallMethod: "homebrew"}}
+	homebrew := &fakeUpdateService{checkResult: update.Result{CurrentVersion: "0.6.0", LatestVersion: "0.7.0", UpdateAvailable: true, InstallMethod: update.InstallHomebrew, UpdateCommand: update.HomebrewUpgradeCommand}}
 	harness = newUpdateHarness(homebrew)
 	if code := harness.run("update", "--check"); code != 0 || !strings.Contains(harness.out.String(), "brew upgrade --cask eduvhc/tap/tms") {
 		t.Fatalf("homebrew output = %d %q", code, harness.out.String())
+	}
+
+	dev := &fakeUpdateService{checkResult: update.Result{CurrentVersion: "dev", LatestVersion: "0.7.0", UpdateAvailable: true, InstallMethod: update.InstallDirect, DevBuild: true}}
+	harness = newUpdateHarness(dev)
+	if code := harness.run("update", "--check"); code != 0 || strings.TrimSpace(harness.out.String()) != "Development build; latest release is 0.7.0. Install a release to update." {
+		t.Fatalf("dev output = %d %q", code, harness.out.String())
 	}
 
 	current := &fakeUpdateService{updateResult: update.Result{CurrentVersion: "0.7.0", LatestVersion: "0.7.0", InstallMethod: "direct"}}
@@ -148,6 +154,25 @@ func TestUpdateCommandErrorsAndUsage(t *testing.T) {
 	harness = newUpdateHarness(updateFailure)
 	if code := harness.run("update"); code != 1 || !strings.Contains(harness.err.String(), "brew upgrade --cask eduvhc/tap/tms") {
 		t.Fatalf("update failure = %d %q", code, harness.err.String())
+	}
+
+	managedFailure := &fakeUpdateService{
+		updateResult: update.Result{CurrentVersion: "0.6.0", InstallMethod: update.InstallHomebrew, UpdateCommand: update.HomebrewUpgradeCommand},
+		updateErr:    &update.ManagedInstallError{Method: update.InstallHomebrew, Command: update.HomebrewUpgradeCommand},
+	}
+	harness = newUpdateHarness(managedFailure)
+	if code := harness.run("update", "--json"); code != 1 {
+		t.Fatalf("managed json update = %d", code)
+	}
+	var managedResult update.Result
+	if err := json.Unmarshal(harness.out.Bytes(), &managedResult); err != nil {
+		t.Fatalf("managed json output: %v %q", err, harness.out.String())
+	}
+	if managedResult.CurrentVersion != "0.6.0" || managedResult.InstallMethod != update.InstallHomebrew || managedResult.UpdateCommand != update.HomebrewUpgradeCommand {
+		t.Fatalf("managed result = %+v", managedResult)
+	}
+	if harness.err.Len() != 0 {
+		t.Fatalf("managed json wrote stderr: %q", harness.err.String())
 	}
 
 	harness = newUpdateHarness(&fakeUpdateService{})

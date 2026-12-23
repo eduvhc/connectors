@@ -2,6 +2,7 @@ package update
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"runtime"
 )
@@ -12,12 +13,14 @@ type Source interface {
 }
 
 type Result struct {
-	CurrentVersion  string `json:"currentVersion"`
-	LatestVersion   string `json:"latestVersion"`
-	UpdateAvailable bool   `json:"updateAvailable"`
-	Updated         bool   `json:"updated"`
-	ReleaseURL      string `json:"releaseUrl,omitempty"`
-	InstallMethod   string `json:"installMethod"`
+	CurrentVersion  string        `json:"currentVersion"`
+	LatestVersion   string        `json:"latestVersion,omitempty"`
+	UpdateAvailable bool          `json:"updateAvailable"`
+	Updated         bool          `json:"updated"`
+	ReleaseURL      string        `json:"releaseUrl,omitempty"`
+	InstallMethod   InstallMethod `json:"installMethod"`
+	UpdateCommand   string        `json:"updateCommand,omitempty"`
+	DevBuild        bool          `json:"devBuild,omitempty"`
 }
 
 type ManagedInstallError struct {
@@ -26,7 +29,25 @@ type ManagedInstallError struct {
 }
 
 func (e *ManagedInstallError) Error() string {
+	if e.Command == "" {
+		return fmt.Sprintf("installed with %s; update with that package manager", e.Method)
+	}
 	return fmt.Sprintf("installed with %s; update with: %s", e.Method, e.Command)
+}
+
+var managedInstallCommands = map[InstallMethod]string{
+	InstallHomebrew: HomebrewUpgradeCommand,
+}
+
+func updateCommandFor(method InstallMethod) string {
+	return managedInstallCommands[method]
+}
+
+func rejectManagedTarget(target Target) error {
+	if target.Method == InstallDirect {
+		return nil
+	}
+	return &ManagedInstallError{Method: target.Method, Command: updateCommandFor(target.Method)}
 }
 
 type Updater struct {
@@ -47,15 +68,23 @@ func New(version string) *Updater {
 	}
 }
 
+func (u *Updater) resolveTarget() (Target, error) {
+	if !supportsPlatform(u.goos, u.goarch) {
+		return Target{}, fmt.Errorf("%w: %s/%s", ErrUnsupportedPlatform, u.goos, u.goarch)
+	}
+	target, err := u.installer.Resolve()
+	if err != nil {
+		return Target{}, err
+	}
+	return target, nil
+}
+
 func (u *Updater) prepare() (string, Target, error) {
 	current, err := currentReleaseVersion(u.version)
 	if err != nil {
 		return "", Target{}, err
 	}
-	if !supportsPlatform(u.goos, u.goarch) {
-		return "", Target{}, fmt.Errorf("%w: %s/%s", ErrUnsupportedPlatform, u.goos, u.goarch)
-	}
-	target, err := u.installer.Resolve()
+	target, err := u.resolveTarget()
 	if err != nil {
 		return "", Target{}, err
 	}
@@ -84,16 +113,32 @@ func resultFor(current, latest string, release Release, target Target) (Result, 
 		LatestVersion:   latest,
 		UpdateAvailable: comparison < 0,
 		ReleaseURL:      release.URL,
-		InstallMethod:   string(target.Method),
+		InstallMethod:   target.Method,
+		UpdateCommand:   updateCommandFor(target.Method),
 	}, nil
 }
 
 func (u *Updater) Check(ctx context.Context) (Result, error) {
-	current, target, err := u.prepare()
+	target, err := u.resolveTarget()
 	if err != nil {
 		return Result{}, err
 	}
 	release, latest, err := u.latest(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	current, err := currentReleaseVersion(u.version)
+	if errors.Is(err, ErrDevBuild) {
+		return Result{
+			CurrentVersion:  u.version,
+			LatestVersion:   latest,
+			UpdateAvailable: true,
+			ReleaseURL:      release.URL,
+			InstallMethod:   target.Method,
+			UpdateCommand:   updateCommandFor(target.Method),
+			DevBuild:        true,
+		}, nil
+	}
 	if err != nil {
 		return Result{}, err
 	}
@@ -105,8 +150,12 @@ func (u *Updater) Update(ctx context.Context) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if target.Method != InstallDirect {
-		return Result{}, &ManagedInstallError{Method: target.Method, Command: HomebrewUpgradeCommand}
+	if err := rejectManagedTarget(target); err != nil {
+		return Result{
+			CurrentVersion: current,
+			InstallMethod:  target.Method,
+			UpdateCommand:  updateCommandFor(target.Method),
+		}, err
 	}
 	release, latest, err := u.latest(ctx)
 	if err != nil {
