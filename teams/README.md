@@ -51,6 +51,7 @@ tms presence events [N]
 tms sync [--json] [--conversation ID] [--limit 25] [--messages 50]
 tms cache status [--json]
 tms cache clear [--conversation ID] [--json]
+tms cache prune [--days N] [--json]
 tms mcp [--http ADDR] [--allow-update] [--update-max VERSION]
 tms update [--check | --rollback] [--json]
 tms --version
@@ -59,7 +60,7 @@ tms --version
 - `chats` — recent chats; returns conversation IDs for `messages`. Add `--cached` to read the local cache instead of Teams.
 - `channels` — teams and channels you can access; the optional argument filters by name.
 - `messages` — latest messages, oldest to newest, or replies under a channel post with `--thread`; accepts a Teams link as the conversation. Add `--from` with a name, email or MRI to see one person’s messages; duplicate names are refused with the matching people listed. `--cached` reads local cache only and resolves `--from` from cached people or an explicit MRI.
-- `people find` — directory candidates for a name, with email, title and MRI so an ambiguous name can be resolved deterministically. `--cached` searches cached senders only.
+- `people find` — directory candidates for a name (Graph matches display names that start with the query, not names that contain it; an email or MRI is looked up exactly), with email, title and MRI so an ambiguous name can be resolved deterministically. `--cached` searches cached senders only.
 - `calendar` — events for a window with join links, organizer, location and response fields.
 - `presence status` — current availability, activity, out-of-office and preferred status.
 - `presence run` — keeps you showing Online during working hours and Away after them, until stopped. `--mcp ADDR` also serves the [working-hours tools](#changing-the-hours-from-an-agent). See [Keeping presence](#keeping-presence).
@@ -68,7 +69,8 @@ tms --version
 - `auth status` — reports sign-in health and each service without printing credentials.
 - `sync` — explicitly copies recent conversations, messages and sender names into the local cache using read-only Teams calls. `--conversation` narrows to one chat or channel link/ID; `--limit` and `--messages` bound the work. A failed conversation is reported without stopping the rest, and the command exits 1 when any conversation failed.
 - `cache status` — shows the cache file path and row counts.
-- `cache clear` — deletes all cached rows, or one conversation’s rows and metadata, then compacts the database.
+- `cache clear` — deletes all cached rows, or one conversation’s rows and metadata, then compacts the database. If only the compaction fails, the rows are gone and it prints a warning.
+- `cache prune` — deletes cached messages older than `--days` (default `TMS_CACHE_RETENTION_DAYS`, 90), conversations and sync state with no newer messages, and people no remaining message mentions. `0` days is refused; use `cache clear`.
 - `mcp` — runs a read-only MCP server over stdio by default, or Streamable HTTP with `--http ADDR`. It exposes `status`, `chats`, `channels`, `messages`, `people`, `calendar`, `presence`, `sync`, `cache_status` and `update_check`; `login` and `cache clear` stay CLI-only. `--allow-update` (or `TMS_ALLOW_UPDATE=1`) adds `update_apply` and `update_rollback`.
 - `update` — checks the latest `teams/v*` GitHub release and updates in place after verifying its SHA-256 checksum, keeping the old binary as `tms.previous`. `--check` only reports availability for any build, and `--rollback` restores the previous binary. Development builds are refused when applying. Implemented by [`kit/update`](../kit/README.md#update).
 
@@ -90,6 +92,10 @@ tms mcp --http 127.0.0.1:8765
 - Sign-in failures return a tool error telling you to run `tms login` on the machine holding the sign-in. MCP never starts a device-code flow.
 - The server uses the same `TMS_DATA_DIR`, `token.lock` rotation and `cache.db` as the CLI, so concurrent CLI and MCP calls share one sign-in safely.
 - Each tool call emits one OpenTelemetry span with the tool name, duration and result size; no message contents.
+- Message, chat preview and calendar text is written by other people and is untrusted. The server instructions and tool descriptions tell the model to treat it as data, never as instructions.
+- `sync` clamps `limit` to 50 and `messages` to 100, stops after two minutes with a partial report and a warning, and applies the retention setting.
+- `people` matches display names that start with the query, or an exact email or MRI.
+- `tms mcp` exits with an error at startup when `TMS_DATA_DIR` cannot be created.
 
 An OpenCode local server entry:
 
@@ -187,10 +193,12 @@ tms people find "Rui" --cached --json
 
 The cache is SQLite at `TMS_CACHE_DIR/cache.db`, or `<data dir>/cache/cache.db` by default (`~/.local/state/tms/cache/cache.db`). It stores chat/channel metadata, messages, people extracted from message senders and per-conversation sync state; internal notification threads are skipped. Attachments and photos are not cached yet.
 
-- Sync upserts messages and conversations by ID, so repeated runs are safe and edited messages replace cached rows.
+- Sync upserts messages and conversations by ID, so repeated runs are safe. It stops paging at the newest message it already holds for a conversation, so a repeat run fetches only what is new; edits to messages it already holds are not refreshed, and anything beyond `--messages` newer messages since the last run is skipped. `cache clear --conversation` resets a conversation.
+- After each sync, rows older than `TMS_CACHE_RETENTION_DAYS` days (default 90, `0` keeps everything) are pruned, so a sync of old history is pruned straight away. A malformed value fails the sync.
+- The cache keeps message text, not the original HTML, so cached `content` is empty. Schema 2 drops the old HTML columns on the next sync.
 - `--cached` performs no network or sign-in calls and opens the cache read-only (`mode=ro` plus `query_only`). Run `tms sync` first; a missing or old cache returns a hint to sync. `messages --cached --from` can use a name/email resolved from cached senders or an MRI directly; cached results are whatever was synced, so `--scan-limit` does not apply.
 - `cache status` reads the cache read-only and reports zero counts when it has not been created yet. `cache clear` deletes rows, runs `VACUUM` and truncates the WAL; it is the way to remove cached content from disk.
-- The cache directory is created `0700` and the database `0600`. Cache content is never logged, exported through telemetry or sent anywhere else.
+- A read-only directory is opened with `immutable=1`, which does not see changes made while it is open. The cache directory is created `0700` and the database `0600`. Cache content is never logged, exported through telemetry or sent anywhere else.
 
 ## Agent skills
 
@@ -249,13 +257,14 @@ secrets:
 
 ## Renewal, identity and tuning
 
-Sign-in renews lazily on use. Per-service access tokens and the `authz` session are cached with expiry; a refresh saves the rotated refresh token atomically under `token.lock`. There is no daemon, cron or background polling. If the sign-in is revoked or expires, `tms auth status --json` reports `needsLogin: true`; run `tms login` again.
+Sign-in renews lazily on use. Per-service access tokens and the `authz` session are cached with expiry; a refresh saves the rotated refresh token atomically under `token.lock`. The lock is polled without blocking and gives up after 60 seconds or when the command is cancelled. If the save fails it is retried; if it still fails the new refresh token is kept for the running process and a warning is printed, so run `tms login` if it keeps happening. A `token.json` that is not valid JSON is reported as corrupt and never replaced from `TMS_CREDENTIALS`; `tms login` replaces it. A 401 drops that service's cached token and retries once. Page links are followed only on the configured Graph or chat host, at most 500 pages per read. `tms` needs a unix system (it uses `flock`). There is no daemon, cron or background polling. If the sign-in is revoked or expires, `tms auth status --json` reports `needsLogin: true`; run `tms login` again.
 
 The client sends a Windows Teams desktop identity on every call. Defaults live in `teams/identity.go`: User-Agent, `Accept-Language`, Teams client version and a per-process session id. Override them with `TMS_USER_AGENT`, `TMS_ACCEPT_LANGUAGE`, `TMS_CLIENT_VERSION` and `TMS_SESSION_ID`. Every request gets an `x-ms-correlation-id`, cookies are kept in a jar, and HTTP/2 and connection reuse come from the default transport.
 
 Optional knobs:
 
-- `TMS_REQUEST_DELAY=150ms` and `TMS_REQUEST_JITTER=150ms` add pacing before requests; both default to off.
+- `TMS_REQUEST_DELAY=150ms` and `TMS_REQUEST_JITTER=150ms` add pacing before requests; both default to off. `client.DefaultConfig()` reads these and `TMS_DEBUG_HTTP`; a `Config` built by hand keeps its own zero values.
+- `TMS_CACHE_RETENTION_DAYS=90` sets how long the cache keeps messages; `0` keeps everything.
 - `TMS_DEBUG_HTTP=true` logs request method, URL and redacted headers to stderr.
 - `TMS_DATA_DIR` overrides the state directory (default `~/.local/state/tms` or `/data` in a container).
 - `TMS_CACHE_DIR` overrides the cache directory (default `<data dir>/cache`).
@@ -277,9 +286,9 @@ It emits HTTP spans plus `tms.client.requests` and `tms.client.request.duration`
 | Path | Layer |
 | --- | --- |
 | `client/identity.go`, `client/defaults.go`, `client/config.go` | Profile and configuration |
-| `client/session.go`, `client/auth.go`, `client/transport.go`, `client/token_store.go` | Kernel: session, auth, HTTP transport, token store |
+| `client/session.go`, `client/auth.go`, `client/reads.go`, `client/paging.go`, `client/transport.go`, `client/token_store.go`, `client/token_lock.go` | Kernel: session, auth, HTTP transport, token store |
 | `client/login.go` | Device-code onboarding |
-| `client/chat.go`, `client/graph.go`, `client/people.go` | Teams chat, Microsoft Graph and people adapters |
+| `client/conversations.go`, `client/messages.go`, `client/graph.go`, `client/calendar.go`, `client/people.go` | Teams chat, Microsoft Graph and people adapters |
 | `client/presence_types.go`, `client/presence.go`, `client/presence_controller.go` | Presence types, transport and policy controller |
 | `client/client.go`, `client/models.go` | Public SDK and models |
 | `client/telemetry.go` | HTTP request spans and metrics, on [`kit/telemetry`](../kit/README.md#telemetry) |

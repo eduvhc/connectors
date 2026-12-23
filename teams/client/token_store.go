@@ -1,11 +1,13 @@
 package client
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"github.com/eduvhc/connectors/kit/cliapp"
 )
@@ -39,66 +41,49 @@ func (s *Session) tokenPath() string {
 	return filepath.Join(s.cfg.DataDir, tokenFileName)
 }
 
-func (s *Session) lock() (*os.File, error) {
-	if err := s.ensureDataDir(); err != nil {
-		return nil, err
-	}
-	file, err := os.OpenFile(filepath.Join(s.cfg.DataDir, tokenLockFileName), os.O_CREATE|os.O_RDWR, privateFileMode)
-	if err != nil {
-		return nil, err
-	}
-	if err := file.Chmod(privateFileMode); err != nil {
-		file.Close()
-		return nil, err
-	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
-		file.Close()
-		return nil, err
-	}
-	return file, nil
-}
-
-func unlock(file *os.File) {
-	_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
-	_ = file.Close()
-}
-
-func (s *Session) readTokenFile() TokenDocument {
+func (s *Session) readTokenFile() (TokenDocument, error) {
 	var doc TokenDocument
 	data, err := os.ReadFile(s.tokenPath())
-	if err == nil {
-		if json.Unmarshal(data, &doc) != nil {
-			doc = TokenDocument{}
-		}
+	if errors.Is(err, os.ErrNotExist) {
+		return doc, nil
 	}
-	return doc
+	if err != nil {
+		return doc, err
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return TokenDocument{}, &AuthError{Reason: fmt.Sprintf("%s is corrupt (%v): fix or remove it, then run 'tms login'", s.tokenPath(), err)}
+	}
+	return doc, nil
 }
 
-func (s *Session) loadToken() TokenDocument {
-	lock, err := s.lock()
+func (s *Session) loadToken(ctx context.Context) (TokenDocument, error) {
+	lock, err := s.lock(ctx)
 	if err != nil {
-		return s.readTokenFile()
+		return TokenDocument{}, err
 	}
 	defer unlock(lock)
 	return s.loadTokenLocked()
 }
 
-func (s *Session) loadTokenLocked() TokenDocument {
-	doc := s.readTokenFile()
-	if doc.RefreshToken != "" {
-		return doc
+func (s *Session) loadTokenLocked() (TokenDocument, error) {
+	if doc, ok := s.flushPending(); ok {
+		return doc, nil
+	}
+	doc, err := s.readTokenFile()
+	if err != nil || doc.RefreshToken != "" {
+		return doc, err
 	}
 	seed, ok := s.credentialsToken()
 	if !ok {
-		return doc
+		return doc, nil
 	}
 	if seed.ClientID == "" {
 		seed.ClientID = s.cfg.ClientID
 	}
 	if err := s.saveToken(seed); err != nil {
-		return seed
+		fmt.Fprintf(s.cfg.Diagnostics, "tms: warning: could not save the sign-in seeded from TMS_CREDENTIALS: %v\n", err)
 	}
-	return seed
+	return seed, nil
 }
 
 func (s *Session) credentialsToken() (TokenDocument, bool) {
@@ -144,18 +129,31 @@ func (s *Session) saveToken(doc TokenDocument) error {
 		return err
 	}
 	encoded = append(encoded, '\n')
-	return cliapp.WritePrivateFile(s.tokenPath(), encoded)
+	return s.writeFile(s.tokenPath(), encoded)
 }
 
-func (s *Session) updateToken(update func(*TokenDocument) error) error {
-	lock, err := s.lock()
+func (s *Session) updateToken(ctx context.Context, update func(*TokenDocument) error) error {
+	lock, err := s.lock(ctx)
 	if err != nil {
 		return err
 	}
 	defer unlock(lock)
-	doc := s.loadTokenLocked()
+	doc, err := s.loadTokenLocked()
+	if err != nil {
+		return err
+	}
 	if err := update(&doc); err != nil {
 		return err
 	}
+	return s.saveToken(doc)
+}
+
+func (s *Session) replaceToken(ctx context.Context, doc TokenDocument) error {
+	lock, err := s.lock(ctx)
+	if err != nil {
+		return err
+	}
+	defer unlock(lock)
+	s.clearPending()
 	return s.saveToken(doc)
 }

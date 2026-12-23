@@ -66,6 +66,7 @@ func TestCacheStatusAndClear(t *testing.T) {
 }
 
 func TestSyncAndCachedReadsWithSQLite(t *testing.T) {
+	t.Setenv(app.RetentionEnv, "0")
 	backend := &fakeBackend{
 		conversations: []client.Conversation{{ID: "conv1", Kind: client.ConversationKindChat, Topic: "Team chat"}},
 		results: map[string]client.MessageResult{

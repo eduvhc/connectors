@@ -39,6 +39,8 @@ type fakeBackend struct {
 	calendarOptions    []client.CalendarOptions
 	peopleCalls        int
 	resolveQueries     []string
+	blockMessages      bool
+	syncBudget         time.Duration
 }
 
 func (f *fakeBackend) AuthStatus(context.Context) client.AuthStatus { return f.auth }
@@ -55,9 +57,13 @@ func (f *fakeBackend) Conversations(_ context.Context, limit int) ([]client.Conv
 
 func (f *fakeBackend) Channels(context.Context) ([]client.Channel, error) { return f.channels, nil }
 
-func (f *fakeBackend) QueryMessages(_ context.Context, conversationID string, query client.MessageQuery) (client.MessageResult, error) {
+func (f *fakeBackend) QueryMessages(ctx context.Context, conversationID string, query client.MessageQuery) (client.MessageResult, error) {
 	f.queryConversations = append(f.queryConversations, conversationID)
 	f.messageQueries = append(f.messageQueries, query)
+	if f.blockMessages {
+		<-ctx.Done()
+		return client.MessageResult{}, ctx.Err()
+	}
 	if err := f.messageErrors[conversationID]; err != nil {
 		return client.MessageResult{}, err
 	}
@@ -101,7 +107,9 @@ func newTestServer(t *testing.T, fake *fakeBackend) *testServer {
 		OpenStore:     func(client.Config) (app.Store, error) { return sqlite.Open(path) },
 		OpenReadStore: func(client.Config) (app.Store, error) { return sqlite.OpenReadOnly(path) },
 		SafeError:     servermcp.SafeError,
+		SyncBudget:    fake.syncBudget,
 	})
+	t.Setenv(app.RetentionEnv, "0")
 	t.Setenv("TMS_MCP_TEST_TOKEN", "secret-token-for-tests")
 	handler, err := server.HTTPHandler(mcpserver.HTTPOptions{TokenEnv: "TMS_MCP_TEST_TOKEN"})
 	if err != nil {

@@ -66,7 +66,7 @@ func TestLoginDeviceCodePollsAndSavesToken(t *testing.T) {
 	if !strings.Contains(output.String(), "Open https://login.example/device and enter CODE") || !strings.Contains(output.String(), "Signed in as me@example.com") {
 		t.Fatalf("unexpected login output: %q", output.String())
 	}
-	doc := client.Session().loadToken()
+	doc := tokenOf(client.Session())
 	if doc.RefreshToken != "refresh-login" || doc.User != "me@example.com" || doc.ClientID != DefaultClientID || doc.Obtained == "" {
 		t.Fatalf("unexpected saved login: %+v", doc)
 	}

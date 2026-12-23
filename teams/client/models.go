@@ -46,6 +46,7 @@ type MessageQuery struct {
 	ThreadRoot string
 	FromMRI    string
 	ScanLimit  int
+	StopAtID   string
 }
 
 type MessageResult struct {

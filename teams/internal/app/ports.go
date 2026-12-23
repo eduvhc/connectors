@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"github.com/eduvhc/connectors/teams/client"
 )
@@ -44,6 +45,12 @@ type CacheStatus struct {
 	People        int    `json:"people"`
 }
 
+type PruneReport struct {
+	Messages      int `json:"messages"`
+	Conversations int `json:"conversations"`
+	People        int `json:"people"`
+}
+
 type Store interface {
 	UpsertConversations(ctx context.Context, conversations []client.Conversation) error
 	Conversations(ctx context.Context, query ConversationQuery) ([]client.Conversation, error)
@@ -55,5 +62,6 @@ type Store interface {
 	SaveSyncState(ctx context.Context, state SyncState) error
 	Status(ctx context.Context) (CacheStatus, error)
 	Clear(ctx context.Context, conversationID string) error
+	Prune(ctx context.Context, before time.Time) (PruneReport, error)
 	Close() error
 }

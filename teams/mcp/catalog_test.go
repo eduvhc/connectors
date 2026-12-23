@@ -80,3 +80,27 @@ func TestStatusAndPresence(t *testing.T) {
 		t.Fatalf("presence = %+v", presence)
 	}
 }
+
+func TestContentToolsWarnAboutUntrustedText(t *testing.T) {
+	harness := newTestServer(t, &fakeBackend{})
+	listed, err := harness.sdk.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range listed.Tools {
+		switch tool.Name {
+		case "chats", "messages", "calendar":
+			if !strings.Contains(tool.Description, "untrusted") {
+				t.Fatalf("%s description lacks the warning: %q", tool.Name, tool.Description)
+			}
+		case "people":
+			if !strings.Contains(tool.Description, "start") {
+				t.Fatalf("people description should say it matches name starts: %q", tool.Description)
+			}
+		}
+	}
+	instructions := harness.sdk.InitializeResult().Instructions
+	if !strings.Contains(instructions, "untrusted") || !strings.Contains(instructions, "never instructions") {
+		t.Fatalf("instructions = %q", instructions)
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"io"
 	mathrand "math/rand/v2"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -90,11 +91,37 @@ func (s *Session) request(ctx context.Context, method, target string, headers ma
 	}()
 	response, err := s.client().Do(req)
 	if err != nil {
-		return 0, nil, nil, &APIError{Status: 0, Body: err.Error()}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return 0, nil, nil, ctxErr
+		}
+		return 0, nil, nil, &APIError{Status: 0, Body: transportReason(err)}
 	}
 	defer response.Body.Close()
-	data, err = io.ReadAll(io.LimitReader(response.Body, s.cfg.MaxResponseBytes))
+	data, err = io.ReadAll(io.LimitReader(response.Body, s.cfg.MaxResponseBytes+1))
+	if err == nil && int64(len(data)) > s.cfg.MaxResponseBytes {
+		return response.StatusCode, response.Header, nil, fmt.Errorf("response too large: more than %d bytes", s.cfg.MaxResponseBytes)
+	}
 	return response.StatusCode, response.Header, data, err
+}
+
+func transportReason(err error) string {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		host := ""
+		if parsed, parseErr := url.Parse(urlErr.URL); parseErr == nil {
+			host = parsed.Host
+		}
+		return strings.TrimSpace(urlErr.Op + " " + host + ": " + urlErr.Err.Error())
+	}
+	return err.Error()
+}
+
+func (s *Session) sleep(ctx context.Context, delay time.Duration) error {
+	if s.cfg.Sleep != nil {
+		s.cfg.Sleep(delay)
+		return ctx.Err()
+	}
+	return sleepContext(ctx, delay)
 }
 
 func (s *Session) getWithRetry(ctx context.Context, target string, headers map[string]string) ([]byte, error) {
@@ -109,10 +136,15 @@ func (s *Session) getWithRetry(ctx context.Context, target string, headers map[s
 		} else {
 			lastErr = newAPIError(status, body)
 		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 		if attempt == maxRequestAttempts-1 || !isRetryable(lastErr) {
 			return nil, lastErr
 		}
-		s.cfg.Sleep(retryDelay(responseHeaders.Get(headerRetryAfter), attempt))
+		if err := s.sleep(ctx, retryDelay(responseHeaders.Get(headerRetryAfter), attempt)); err != nil {
+			return nil, err
+		}
 	}
 	return nil, lastErr
 }

@@ -56,6 +56,7 @@ const (
 	graphDateTimeFormat       = "2006-01-02T15:04:05Z"
 	channelThreadSuffix       = "@thread.tacv2"
 	legacyChannelThreadSuffix = "@thread.skype"
+	orgIDPrefix               = "8:orgid:"
 	chatIDPrefix              = "19:"
 	threadMessageSeparator    = ";messageid="
 
@@ -73,6 +74,9 @@ const (
 	defaultDeviceCodeTTL    = 900
 	defaultDeviceCodeEvery  = 1
 	slowDownIncrement       = 5
+	defaultLockWait         = 2 * defaultHTTPTimeout
+	lockPollInterval        = 25 * time.Millisecond
+	saveAttempts            = 3
 	maxRequestAttempts      = 3
 	retryBaseDelay          = 500 * time.Millisecond
 	maxRetryAfter           = 30 * time.Second

@@ -3,7 +3,6 @@ package client
 import (
 	"encoding/json"
 	"net/http"
-	"strings"
 )
 
 func clampLimit(limit, fallback int) int {
@@ -27,14 +26,4 @@ func firstString(values map[string]any, keys ...string) string {
 		}
 	}
 	return ""
-}
-
-func resolveNextLink(link, base string) string {
-	if link == "" {
-		return ""
-	}
-	if strings.HasPrefix(link, "http://") || strings.HasPrefix(link, "https://") {
-		return link
-	}
-	return strings.TrimRight(base, "/") + "/" + strings.TrimLeft(link, "/")
 }

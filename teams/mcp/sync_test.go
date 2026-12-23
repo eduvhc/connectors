@@ -3,6 +3,7 @@ package mcp_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eduvhc/connectors/teams/client"
 	"github.com/eduvhc/connectors/teams/internal/app"
@@ -76,5 +77,42 @@ func TestSyncCachedReadsAndCacheStatus(t *testing.T) {
 	partialErrors, _ := partial["errors"].([]any)
 	if len(partialErrors) != 1 || partialErrors[0].(map[string]any)["conversationId"] != "conv1" {
 		t.Fatalf("partial sync = %s", text)
+	}
+}
+
+func TestSyncLimitsAreClamped(t *testing.T) {
+	fake := &fakeBackend{conversations: []client.Conversation{{ID: "conv1", Kind: client.ConversationKindChat}}}
+	harness := newTestServer(t, fake)
+	if text, isError := harness.call(t, "sync", map[string]any{"limit": 100000, "messages": 100000}); isError {
+		t.Fatalf("sync error: %s", text)
+	}
+	if fake.conversationLimit != 50 || fake.messageQueries[0].Limit != 100 {
+		t.Fatalf("limits = %d / %d, want 50 / 100", fake.conversationLimit, fake.messageQueries[0].Limit)
+	}
+}
+
+func TestSyncStopsAtItsTimeBudget(t *testing.T) {
+	fake := &fakeBackend{
+		conversations: []client.Conversation{{ID: "conv1", Kind: client.ConversationKindChat}},
+		blockMessages: true,
+		syncBudget:    100 * time.Millisecond,
+	}
+	harness := newTestServer(t, fake)
+	started := time.Now()
+	text, isError := harness.call(t, "sync", map[string]any{})
+	if isError {
+		t.Fatalf("a spent budget should return the partial report: %s", text)
+	}
+	if time.Since(started) > 5*time.Second || !strings.Contains(text, "time budget") {
+		t.Fatalf("sync = %s after %v", text, time.Since(started))
+	}
+}
+
+func TestSyncReportsABadRetentionSetting(t *testing.T) {
+	harness := newTestServer(t, &fakeBackend{})
+	t.Setenv(app.RetentionEnv, "soon")
+	text, isError := harness.call(t, "sync", map[string]any{})
+	if !isError || !strings.Contains(text, app.RetentionEnv) {
+		t.Fatalf("sync = %v %s", isError, text)
 	}
 }

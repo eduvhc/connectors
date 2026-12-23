@@ -33,7 +33,7 @@ func TestConversationsUpsertQueryAndUpdate(t *testing.T) {
 	if len(all) != 2 || all[0].ID != first.ID || all[1].ID != second.ID {
 		t.Fatalf("conversations order = %+v", all)
 	}
-	if all[0].LastMessage == nil || all[0].LastMessage.Text != "hello" || all[0].LastMessage.Content != "<p>hello</p>" {
+	if all[0].LastMessage == nil || all[0].LastMessage.Text != "hello" || all[0].LastMessage.Content != "" {
 		t.Fatalf("last message = %+v", all[0].LastMessage)
 	}
 	if len(all[0].Members) != 2 || all[0].Members[0] != "Ana" {

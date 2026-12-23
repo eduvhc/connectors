@@ -13,6 +13,7 @@ type SyncOptions struct {
 	ConversationID          string
 	ConversationLimit       int
 	MessagesPerConversation int
+	Retention               time.Duration
 }
 
 type SyncError struct {
@@ -21,10 +22,12 @@ type SyncError struct {
 }
 
 type SyncReport struct {
-	Conversations int         `json:"conversations"`
-	Messages      int         `json:"messages"`
-	People        int         `json:"people"`
-	Errors        []SyncError `json:"errors,omitempty"`
+	Conversations int          `json:"conversations"`
+	Messages      int          `json:"messages"`
+	People        int          `json:"people"`
+	Pruned        *PruneReport `json:"pruned,omitempty"`
+	Warnings      []string     `json:"warnings,omitempty"`
+	Errors        []SyncError  `json:"errors,omitempty"`
 }
 
 func (s *Service) Sync(ctx context.Context, options SyncOptions) (SyncReport, error) {
@@ -75,6 +78,7 @@ func (s *Service) Sync(ctx context.Context, options SyncOptions) (SyncReport, er
 		}
 	}
 	report.People = len(seenPeople)
+	s.pruneAfterSync(ctx, &report, options.Retention)
 	return report, nil
 }
 
@@ -83,7 +87,7 @@ func (s *Service) syncConversation(ctx context.Context, conversationID string, m
 	if err != nil {
 		return nil, nil, err
 	}
-	result, err := s.source.QueryMessages(ctx, conversationID, client.MessageQuery{Limit: messageLimit})
+	result, err := s.source.QueryMessages(ctx, conversationID, client.MessageQuery{Limit: messageLimit, StopAtID: previous.NewestMessageID})
 	if err != nil {
 		return nil, nil, err
 	}

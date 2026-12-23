@@ -34,6 +34,10 @@ func (a *App) mcpCommand(ctx context.Context, args []string) int {
 		fmt.Fprintln(a.err, "usage: tms mcp [--http ADDR] "+update.FlagsUsage)
 		return 2
 	}
+	if err := cliapp.EnsurePrivateDir(client.DefaultConfig().DataDir); err != nil {
+		fmt.Fprintf(a.err, "tms mcp: the data directory is not usable (set TMS_DATA_DIR): %v\n", err)
+		return 1
+	}
 	updateConfig := updates.Config(a.version)
 	server := a.mcpServer(&updateConfig)
 	var err error
