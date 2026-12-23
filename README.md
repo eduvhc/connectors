@@ -54,3 +54,10 @@ because releases build with `GOWORK=off`. A `kit` tag publishes only the Go modu
 builds archives and checksums with GoReleaser, and publishes them on a GitHub release under the same tag. Install with
 `go install` or mise from those releases; there is no Homebrew tap.
 GoReleaser's own monorepo support is a paid feature, so the workflow publishes the release itself.
+
+## Updates
+
+[Renovate](https://docs.renovatebot.com/), GitHub's hosted app, follows `renovate.json` and only opens pull requests.
+It waits until a release is three days old and groups routine Go module and Action updates every Monday before 06:00;
+a minor update of a 0.x release gets its own PR. Security fixes skip the wait. A new `kit` release is proposed to
+`teams` and `google` at once, in a PR of its own. The `go` directive moves by hand.
