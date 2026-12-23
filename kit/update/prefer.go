@@ -22,12 +22,19 @@ func preferred(cfg Config) (string, bool) {
 		return "", false
 	}
 	path := filepath.Join(cfg.UpdateDir, cfg.Binary)
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+	dirInfo, err := os.Lstat(cfg.UpdateDir)
+	if err != nil || !dirInfo.IsDir() || !trustedOwner(dirInfo) {
+		return "", false
+	}
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 || !trustedOwner(info) {
 		return "", false
 	}
 	state, err := NewFileInstaller(cfg).ReadState(Target{Path: path})
-	if err != nil {
+	if err != nil || state.Drifted || state.SHA256 == "" {
+		return "", false
+	}
+	if accept, err := acceptUpTo(cfg.Max); err != nil || !accept(state.Current) {
 		return "", false
 	}
 	if order, err := compareVersions(cfg.Version, state.Current); err != nil || order >= 0 {

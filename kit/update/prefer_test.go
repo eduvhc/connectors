@@ -20,7 +20,7 @@ func seedUpdateDir(t *testing.T, version string, mode os.FileMode) string {
 	if err := os.WriteFile(path, []byte("bin"), mode); err != nil {
 		t.Fatal(err)
 	}
-	if err := (&FileInstaller{}).WriteState(Target{Path: path}, State{Current: version}); err != nil {
+	if err := (&FileInstaller{}).WriteState(Target{Path: path}, State{Current: version, SHA256: sha256Hex([]byte("bin"))}); err != nil {
 		t.Fatal(err)
 	}
 	return dir
