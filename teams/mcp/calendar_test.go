@@ -119,7 +119,7 @@ func TestCalendarUsesRealClockWhenConfigNowIsNil(t *testing.T) {
 		OpenReadStore: func(client.Config) (app.Store, error) { return sqlite.OpenReadOnly(path) },
 		SafeError:     servermcp.SafeError,
 	})
-	t.Setenv("TMS_MCP_TEST_TOKEN", "secret-token")
+	t.Setenv("TMS_MCP_TEST_TOKEN", "secret-token-for-tests")
 	handler, err := server.HTTPHandler(mcpserver.HTTPOptions{TokenEnv: "TMS_MCP_TEST_TOKEN"})
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +129,7 @@ func TestCalendarUsesRealClockWhenConfigNowIsNil(t *testing.T) {
 	client := sdk.NewClient(&sdk.Implementation{Name: "test-client", Version: "1"}, nil)
 	session, err := client.Connect(context.Background(), &sdk.StreamableClientTransport{
 		Endpoint:             httpServer.URL + "/mcp",
-		HTTPClient:           &http.Client{Transport: bearerTransport{token: "secret-token"}},
+		HTTPClient:           &http.Client{Transport: bearerTransport{token: "secret-token-for-tests"}},
 		DisableStandaloneSSE: true,
 	}, nil)
 	if err != nil {

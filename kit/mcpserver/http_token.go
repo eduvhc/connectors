@@ -25,8 +25,12 @@ func (s *Server) loadBearerToken(options HTTPOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if options.MinTokenLength > 0 && len(token) < options.MinTokenLength {
-		return "", fmt.Errorf("the bearer token is shorter than %d bytes", options.MinTokenLength)
+	minimum := options.MinTokenLength
+	if minimum <= 0 {
+		minimum = defaultMinTokenBytes
+	}
+	if len(token) < minimum {
+		return "", fmt.Errorf("the bearer token is shorter than %d bytes", minimum)
 	}
 	return token, nil
 }

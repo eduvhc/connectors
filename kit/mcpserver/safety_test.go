@@ -18,7 +18,7 @@ func TestDefaultErrorTextIsGenericAndLogged(t *testing.T) {
 	mcpserver.AddTool(server, mcpserver.ToolSpec{Name: "boom", Description: "Fail."}, func(context.Context, struct{}) (struct{}, error) {
 		return struct{}{}, errors.New("dial tcp 10.0.0.5: password=hunter2")
 	})
-	result, err := connectHTTP(t, server, "secret-token").CallTool(context.Background(), &mcp.CallToolParams{Name: "boom"})
+	result, err := connectHTTP(t, server, "secret-token-for-tests").CallTool(context.Background(), &mcp.CallToolParams{Name: "boom"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestWireLimitCountsTheStructuredCopy(t *testing.T) {
 	mcpserver.AddTool(server, mcpserver.ToolSpec{Name: "size", Description: "Return n bytes."}, func(_ context.Context, input echoInput) (map[string]string, error) {
 		return map[string]string{"v": strings.Repeat("x", input.Limit)}, nil
 	})
-	session := connectHTTP(t, server, "secret-token")
+	session := connectHTTP(t, server, "secret-token-for-tests")
 	small, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "size", Arguments: map[string]any{"limit": 20}})
 	if err != nil || small.IsError {
 		t.Fatalf("small = %v %v", small, err)

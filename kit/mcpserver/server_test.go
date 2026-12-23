@@ -12,7 +12,7 @@ import (
 
 func TestToolsAreReadOnlyAndTyped(t *testing.T) {
 	server := newTestServer(t, mcpserver.Options{})
-	session := connectHTTP(t, server, "secret-token")
+	session := connectHTTP(t, server, "secret-token-for-tests")
 	ctx := context.Background()
 	listed, err := session.ListTools(ctx, nil)
 	if err != nil {
@@ -89,7 +89,7 @@ func TestWriteToolAnnotations(t *testing.T) {
 	mcpserver.AddTool(server, mcpserver.ToolSpec{Name: "read", Description: "Read.", Destructive: true}, func(context.Context, struct{}) (struct{}, error) {
 		return struct{}{}, nil
 	})
-	session := connectHTTP(t, server, "secret-token")
+	session := connectHTTP(t, server, "secret-token-for-tests")
 	listed, err := session.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)

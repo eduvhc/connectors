@@ -29,7 +29,7 @@ func newScheduleServer(t *testing.T) (*testServer, *keepalive.Source) {
 		Control: source,
 		Now:     func() time.Time { return now },
 	})
-	t.Setenv("TMS_MCP_TEST_TOKEN", "secret-token")
+	t.Setenv("TMS_MCP_TEST_TOKEN", "secret-token-for-tests")
 	handler, err := server.HTTPHandler(mcpserver.HTTPOptions{TokenEnv: "TMS_MCP_TEST_TOKEN"})
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +38,7 @@ func newScheduleServer(t *testing.T) (*testServer, *keepalive.Source) {
 	t.Cleanup(httpServer.Close)
 	session, err := sdk.NewClient(&sdk.Implementation{Name: "test-client", Version: "1"}, nil).Connect(context.Background(), &sdk.StreamableClientTransport{
 		Endpoint:             httpServer.URL + "/mcp",
-		HTTPClient:           &http.Client{Transport: bearerTransport{token: "secret-token"}},
+		HTTPClient:           &http.Client{Transport: bearerTransport{token: "secret-token-for-tests"}},
 		DisableStandaloneSSE: true,
 	}, nil)
 	if err != nil {

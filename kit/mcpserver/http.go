@@ -80,9 +80,6 @@ func (s *Server) HTTPHandler(options HTTPOptions) (http.Handler, error) {
 }
 
 func (s *Server) ServeHTTP(ctx context.Context, options HTTPOptions) error {
-	if options.MinTokenLength == 0 {
-		options.MinTokenLength = defaultMinTokenBytes
-	}
 	handler, err := s.HTTPHandler(options)
 	if err != nil {
 		return err

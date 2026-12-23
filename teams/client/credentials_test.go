@@ -168,8 +168,8 @@ func TestInvalidGrantIsAuthErrorAndKeepsRefreshToken(t *testing.T) {
 	if strings.Contains(err.Error(), "interaction required") == false {
 		t.Fatalf("expected description in auth error: %s", err.Error())
 	}
-	apiErr := newAPIError(400, []byte(`{"error":"invalid_grant","access_token":"secret-token"}`))
-	if strings.Contains(apiErr.Error(), "secret-token") {
+	apiErr := newAPIError(400, []byte(`{"error":"invalid_grant","access_token":"secret-token-for-tests"}`))
+	if strings.Contains(apiErr.Error(), "secret-token-for-tests") {
 		t.Fatalf("api error leaked body: %s", apiErr.Error())
 	}
 	doc := client.Session().loadToken()

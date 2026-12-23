@@ -37,7 +37,7 @@ func TestErrorMappingResultLimitAndObserver(t *testing.T) {
 	mcpserver.AddTool(server, mcpserver.ToolSpec{Name: "large", Description: "Return a large result."}, func(context.Context, struct{}) (map[string]string, error) {
 		return map[string]string{"value": strings.Repeat("x", 100)}, nil
 	})
-	session := connectHTTP(t, server, "secret-token")
+	session := connectHTTP(t, server, "secret-token-for-tests")
 	ctx := context.Background()
 
 	faultResult, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "fault"})

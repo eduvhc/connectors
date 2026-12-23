@@ -55,7 +55,7 @@ func (t bearerTransport) RoundTrip(request *http.Request) (*http.Response, error
 
 func connectHTTP(t *testing.T, server *mcpserver.Server, token string) *mcp.ClientSession {
 	t.Helper()
-	t.Setenv("TEST_MCP_TOKEN", "secret-token")
+	t.Setenv("TEST_MCP_TOKEN", "secret-token-for-tests")
 	handler, err := server.HTTPHandler(mcpserver.HTTPOptions{TokenEnv: "TEST_MCP_TOKEN"})
 	if err != nil {
 		t.Fatal(err)
