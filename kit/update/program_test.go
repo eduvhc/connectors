@@ -1,6 +1,7 @@
 package update
 
 import (
+	"errors"
 	"flag"
 	"testing"
 )
@@ -39,5 +40,35 @@ func TestBindFlags(t *testing.T) {
 	}
 	if fs.Lookup("allow-update").Usage != "expose update_apply and update_rollback (or set TMS_ALLOW_UPDATE=1)" {
 		t.Fatalf("usage = %q", fs.Lookup("allow-update").Usage)
+	}
+}
+
+func TestInstallMethodDetection(t *testing.T) {
+	for path, want := range map[string]InstallMethod{
+		"/home/u/.local/share/mise/installs/github-x/1.0/tms": InstallMise,
+		"/opt/homebrew/Cellar/tms/1.0/bin/tms":                InstallHomebrew,
+		"/opt/homebrew/Caskroom/tms/1.0/tms":                  InstallHomebrew,
+		"/nix/store/abc-tms-1.0/bin/tms":                      InstallNix,
+		"/usr/local/bin/tms":                                  InstallDirect,
+	} {
+		if got := DetectInstallMethod(path); got != want {
+			t.Fatalf("DetectInstallMethod(%q) = %q, want %q", path, got, want)
+		}
+	}
+	u := newTestUpdater("0.6.0", &fakeSource{}, directInstaller())
+	if u.updateCommand(InstallHomebrew) != "brew upgrade tms" || u.updateCommand(InstallNix) != "nix profile upgrade tms" {
+		t.Fatal("managed installs must name their command")
+	}
+	var managed *ManagedInstallError
+	if err := u.refuse(Target{Method: InstallHomebrew}); !errors.As(err, &managed) || managed.Command != "brew upgrade tms" {
+		t.Fatalf("refuse = %v", err)
+	}
+}
+
+func TestValueFlagsAreNotShared(t *testing.T) {
+	flags := BindFlags(flag.NewFlagSet("mcp", flag.ContinueOnError), Program{Binary: "tms"})
+	flags.ValueFlags()["http"] = true
+	if flags.ValueFlags()["http"] {
+		t.Fatal("ValueFlags must return a fresh map")
 	}
 }

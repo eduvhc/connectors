@@ -57,8 +57,13 @@ func (u *Updater) resolveTarget() (Target, error) {
 }
 
 func (u *Updater) updateCommand(method InstallMethod) string {
-	if method == InstallMise {
+	switch method {
+	case InstallMise:
 		return "mise upgrade github:" + u.cfg.Repo
+	case InstallHomebrew:
+		return "brew upgrade " + u.cfg.Binary
+	case InstallNix:
+		return "nix profile upgrade " + u.cfg.Binary
 	}
 	return ""
 }
