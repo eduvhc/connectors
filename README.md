@@ -5,7 +5,8 @@ Shared Go helpers for agent-facing command-line tools and their MCP servers.
 ## Packages
 
 - `cli`: JSON output, flag reordering, date parsing, one-line truncation and private state files.
-- `mcp`: typed read-only MCP servers over stdio or Streamable HTTP, built on the official Model Context Protocol Go SDK.
+- `run`: runs a command by absolute path without a shell, with a clean environment, a timeout, an output limit and redacted errors.
+- `mcp`: typed MCP servers over stdio or Streamable HTTP, built on the official Model Context Protocol Go SDK.
 
 The packages contain no domain clients, sessions or command implementations. Each tool keeps those in its own repository and imports only the helpers it needs.
 
@@ -31,7 +32,7 @@ mcp.AddTool(server, mcp.ToolSpec{
 err := server.ServeStdio(ctx)
 ```
 
-Every tool is annotated `readOnlyHint` and `openWorldHint`. Integer fields accept numbers and numeric strings and round to integers before validation. A handler error is returned as a tool error; use `mcp.Faultf` for an expected error whose message should reach the model, or `Options.ErrorText` to map domain errors safely.
+Every tool is annotated `openWorldHint`, and `readOnlyHint` unless its spec sets `Write`. A write tool is `destructiveHint` only when it also sets `Destructive`. Annotations are hints: a server that must stay read-only registers no write tools. Integer fields accept numbers and numeric strings and round to integers before validation. A handler error is returned as a tool error; use `mcp.Faultf` for an expected error whose message should reach the model, or `Options.ErrorText` to map domain errors safely.
 
 `Options.MaxResultBytes` defaults to 16 KiB. A larger JSON result is refused with a tool error; trim the result in the handler and set a `truncated` field.
 
