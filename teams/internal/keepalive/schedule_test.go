@@ -6,11 +6,14 @@ import (
 
 func TestScheduleFromEnvRejectsBadValues(t *testing.T) {
 	for name, env := range map[string]map[string]string{
-		"clock":  {"KEEP_ACTIVE_FROM": "9am"},
-		"order":  {"KEEP_ACTIVE_FROM": "1800", "KEEP_ACTIVE_UNTIL": "0900"},
-		"day":    {"KEEP_ACTIVE_DAYS": "1 8"},
-		"slack":  {"KEEP_ACTIVE_SLACK": "-1"},
-		"number": {"KEEP_ACTIVE_SLACK": "x"},
+		"clock":      {"KEEP_ACTIVE_FROM": "9am"},
+		"order":      {"KEEP_ACTIVE_FROM": "1800", "KEEP_ACTIVE_UNTIL": "0900"},
+		"day":        {"KEEP_ACTIVE_DAYS": "1 8"},
+		"slack":      {"KEEP_ACTIVE_SLACK": "-1"},
+		"number":     {"KEEP_ACTIVE_SLACK": "x"},
+		"big slack":  {"KEEP_ACTIVE_SLACK": "500"},
+		"short":      {"KEEP_ACTIVE_FROM": "0900", "KEEP_ACTIVE_UNTIL": "0930"},
+		"edge slack": {"KEEP_ACTIVE_FROM": "0020", "KEEP_ACTIVE_SLACK": "30"},
 	} {
 		if _, err := ScheduleFromEnv(func(key string) string { return env[key] }); err == nil {
 			t.Errorf("%s: expected an error", name)

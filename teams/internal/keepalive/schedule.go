@@ -32,12 +32,9 @@ func ScheduleFromEnv(get func(string) string) (Schedule, error) {
 	if err != nil {
 		return Schedule{}, fmt.Errorf("KEEP_ACTIVE_UNTIL: %w", err)
 	}
-	if until <= from {
-		return Schedule{}, fmt.Errorf("KEEP_ACTIVE_UNTIL must be after KEEP_ACTIVE_FROM")
-	}
 	slack, err := strconv.Atoi(value("KEEP_ACTIVE_SLACK", "0"))
-	if err != nil || slack < 0 {
-		return Schedule{}, fmt.Errorf("KEEP_ACTIVE_SLACK must be a number of minutes, 0 or more")
+	if err != nil {
+		return Schedule{}, fmt.Errorf("KEEP_ACTIVE_SLACK must be a number of minutes")
 	}
 	days := map[int]bool{}
 	for _, field := range strings.Fields(value("KEEP_ACTIVE_DAYS", "1 2 3 4 5")) {
@@ -47,7 +44,11 @@ func ScheduleFromEnv(get func(string) string) (Schedule, error) {
 		}
 		days[day] = true
 	}
-	return Schedule{Days: days, From: from, Until: until, Slack: slack}, nil
+	schedule := Schedule{Days: days, From: from, Until: until, Slack: slack}
+	if err := schedule.Validate(); err != nil {
+		return Schedule{}, fmt.Errorf("KEEP_ACTIVE_*: %w", err)
+	}
+	return schedule, nil
 }
 
 func parseClock(value string) (int, error) {
