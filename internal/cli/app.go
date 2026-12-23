@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eduvhc/tms/internal/app"
+	"github.com/eduvhc/tms/internal/update"
 	teams "github.com/eduvhc/tms/teams"
 )
 
@@ -35,6 +36,7 @@ type App struct {
 	version   string
 	client    func(teams.Config) Backend
 	openStore func(teams.Config) (app.Store, error)
+	updater   func(string) UpdateService
 }
 
 func NewApp(version string, out, err io.Writer) *App {
@@ -52,6 +54,9 @@ func NewApp(version string, out, err io.Writer) *App {
 			return teams.NewClient(cfg)
 		},
 		openStore: openSQLiteStore,
+		updater: func(version string) UpdateService {
+			return update.New(version)
+		},
 	}
 }
 
@@ -69,7 +74,7 @@ func Main(version string, args []string, out, err io.Writer) int {
 }
 
 func (a *App) usage(w io.Writer) {
-	fmt.Fprintln(w, "usage: tms login|auth status|chats|channels|messages|calendar|presence status|people find|sync|cache status|cache clear|version")
+	fmt.Fprintln(w, "usage: tms login|auth status|chats|channels|messages|calendar|presence status|people find|sync|cache status|cache clear|update|version")
 }
 
 func (a *App) loginCommand(ctx context.Context) int {
@@ -107,6 +112,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		return a.syncCommand(ctx, args[1:])
 	case "cache":
 		return a.cacheCommand(ctx, args[1:])
+	case "update":
+		return a.updateCommand(ctx, args[1:])
 	case "version", "--version":
 		fmt.Fprintln(a.out, a.version)
 		return 0

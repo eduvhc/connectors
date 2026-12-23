@@ -50,6 +50,7 @@ tms presence status [--json]
 tms sync [--json] [--conversation ID] [--limit 25] [--messages 50]
 tms cache status [--json]
 tms cache clear [--conversation ID] [--json]
+tms update [--check] [--json]
 tms --version
 ```
 
@@ -63,8 +64,26 @@ tms --version
 - `sync` — explicitly copies recent conversations, messages and sender names into the local cache using read-only Teams calls. `--conversation` narrows to one chat or channel link/ID; `--limit` and `--messages` bound the work. A failed conversation is reported without stopping the rest, and the command exits 1 when any conversation failed.
 - `cache status` — shows the cache file path and row counts.
 - `cache clear` — deletes all cached rows, or one conversation’s rows and metadata, then compacts the database.
+- `update` — checks the latest GitHub release and updates a direct install in place after verifying its SHA-256 checksum. `--check` only reports availability. Homebrew installs stay under Homebrew, and development builds are refused.
 
 Data goes to stdout and errors to stderr. Add `--json` for stable structured output.
+
+## Updating
+
+Release archives and `go install` binaries can update themselves:
+
+```bash
+tms update --check
+tms update
+tms update --json
+```
+
+`tms update` resolves the latest published GitHub release, compares semantic versions, downloads the archive for the current OS/architecture and its checksums manifest, verifies SHA-256, extracts the binary and replaces the executable atomically. Failed checks or downloads leave the current binary untouched.
+
+- `--check` reports `currentVersion`, `latestVersion`, `updateAvailable` and `installMethod` without downloading or replacing anything.
+- Homebrew installs (`Caskroom`/`Cellar`) are not overwritten; use `brew upgrade --cask eduvhc/tap/tms`. `tms update --check` still reports availability with `installMethod: "homebrew"`.
+- Development builds (`tms --version` prints `dev`) are refused so a checkout or `go run` binary is never replaced.
+- Updates run only when `tms update` is invoked. No command checks or installs updates in the background, and update requests need no Teams sign-in.
 
 ## Local cache
 
@@ -177,18 +196,19 @@ It emits HTTP spans plus `tms.client.requests` and `tms.client.request.duration`
 | `teams/telemetry.go` | OpenTelemetry layer |
 | `internal/app/` | Kernel use cases and ports (`Source`, `Store`): sync, cached reads, people resolution, cache status/clear |
 | `internal/cache/sqlite/` | SQLite adapter behind `app.Store`, versioned migrations and WAL |
-| `internal/cli/` | Presentation adapter: command app, one file per command; `App` accepts writers, source and store |
+| `internal/update/` | Self-update kernel: release lookup, checksum/archive verification, atomic replacement and install-method detection |
+| `internal/cli/` | Presentation adapter: command app, one file per command; `App` accepts writers, source, store and updater |
 | `cmd/tms/main.go` | Tiny entry point that calls `cli.Main` |
 
-Dependencies point inward: `teams` owns Microsoft endpoints and never imports cache or CLI code; `internal/app` defines the `Source` and `Store` ports it consumes; `internal/cache/sqlite` implements `Store`; `internal/cli` wires the real adapters and renders results. Tests replace both ports with fakes.
+Dependencies point inward: `teams` owns Microsoft endpoints and never imports cache, update or CLI code; `internal/app` defines the `Source` and `Store` ports it consumes; `internal/cache/sqlite` implements `Store`; `internal/update` defines its own `Source` and `Installer` ports with GitHub and filesystem adapters; `internal/cli` wires the real adapters and renders results. Tests replace the ports with fakes.
 
 Team content operations are fixed GET calls; presence adds typed heartbeat and preferred-status calls. People lookup uses Microsoft Graph `/users`; `--from` filters messages on the canonical sender MRI. There is no generic request method and no send, edit, delete, react or mark-read operation.
 
 ## Releasing
 
 ```bash
-git tag -a v0.6.0 -m "v0.6.0"
-git push origin v0.6.0
+git tag -a v0.7.0 -m "v0.7.0"
+git push origin v0.7.0
 ```
 
 A tag runs tests and GoReleaser through [`.github/workflows/release.yml`](.github/workflows/release.yml), publishing archives, checksums, notes and the Homebrew cask. `tms --version` reports the tagged version.
@@ -200,4 +220,4 @@ go test ./...
 go vet ./...
 ```
 
-The public SDK is the `teams` package (`github.com/eduvhc/tms/teams`), use cases and ports live in `internal/app`, storage is an adapter in `internal/cache/sqlite`, and the command app is `internal/cli` behind a small `Backend` interface with `cmd/tms/main.go` as the tiny entry point. API endpoint notes are in [`docs/upstream-api.md`](docs/upstream-api.md). This is an unofficial project, not affiliated with Microsoft; use it only with accounts you are authorized to use and in line with your organization's policies.
+The public SDK is the `teams` package (`github.com/eduvhc/tms/teams`), use cases and ports live in `internal/app`, storage is an adapter in `internal/cache/sqlite`, self-update lives in `internal/update` behind `Source` and `Installer` ports, and the command app is `internal/cli` behind a small `Backend` interface with `cmd/tms/main.go` as the tiny entry point. API endpoint notes are in [`docs/upstream-api.md`](docs/upstream-api.md). This is an unofficial project, not affiliated with Microsoft; use it only with accounts you are authorized to use and in line with your organization's policies.

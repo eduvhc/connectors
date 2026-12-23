@@ -18,6 +18,7 @@ const (
 	cachedFlag       = "cached"
 	conversationFlag = "conversation"
 	messagesFlag     = "messages"
+	checkFlag        = "check"
 	statusCommand    = "status"
 	readFailedFmt    = "tms read failed: %v"
 )

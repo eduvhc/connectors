@@ -37,6 +37,8 @@ tms messages --json <conversation> --cached --from "Name or MRI" -n 30
 tms people find "Name" --json --cached
 tms cache status --json
 tms cache clear [--conversation ID] --json
+tms update --check --json
+tms update --json
 ```
 
 - `chats` lists recent chats; use `id` with `messages`.
@@ -58,6 +60,9 @@ tms cache clear [--conversation ID] --json
   `--scan-limit` does not apply.
 - `cache status` shows cached row counts; `cache clear` removes local cache content (or one conversation's data) when
   the user asks to reset it.
+- `update --check` reports whether a newer release exists without changing anything. Run `tms update` only when the
+  user asks to update the CLI; never update during a Teams task. Homebrew installs update with `brew upgrade --cask
+  eduvhc/tap/tms`.
 
 ## Rules
 
