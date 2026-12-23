@@ -25,3 +25,9 @@ jobs:
           test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
           go vet ./...
           go test ./...
+
+  file-length:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: git ls-files '*.go' | xargs wc -l | awk '$2 != "total" && $1 > 200 { print; bad = 1 } END { exit bad }'
