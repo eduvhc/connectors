@@ -115,6 +115,6 @@ docker run -v tms-bin:/data/bin -e TMS_UPDATE_DIR=/data/bin -e TMS_ALLOW_UPDATE=
 
 The first `Apply` writes the new binary and `tms.previous` (a copy of the image's binary) to the volume. `update.Prefer(cfg)`,
 called first in `main`, runs `exec` on `<dir>/<binary>` when the version in its state file is newer than the running
-version; `<PROGRAM>_UPDATE_REEXEC` guards against loops. After a rollback the state file names the older version, so the image's
-binary runs again once it is the newer or equal one. Deleting the volume returns to the image. The program is still the old
+version; `<PROGRAM>_UPDATE_REEXEC` guards against loops. After a rollback the state file names the restored version, and `Prefer` runs it only while it is
+still newer than the image's binary. Deleting the volume returns to the image. The program is still the old
 version until the process restarts, which in a container means the gateway reconnects or the container restarts.
