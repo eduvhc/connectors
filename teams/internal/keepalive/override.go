@@ -13,6 +13,7 @@ const (
 	maxSlackMinutes  = 60
 	maxThroughDays   = 90
 	minutesPerDay    = 24 * 60
+	clearThrough     = "none"
 )
 
 var dayNames = map[string]int{
@@ -25,7 +26,7 @@ type Request struct {
 	Until        string `json:"until,omitempty" jsonschema:"end of the working day as HH:MM, at least 60 minutes after from"`
 	SlackMinutes *int   `json:"slack_minutes,omitempty" jsonschema:"random minutes added before the start and after the end each day, 0 to 60; 0 means none"`
 	Days         string `json:"days,omitempty" jsonschema:"working days, such as mon-fri, mon wed fri or 1-5"`
-	Through      string `json:"through,omitempty" jsonschema:"last date these hours apply, YYYY-MM-DD, at most 90 days ahead; after it the defaults return"`
+	Through      string `json:"through,omitempty" jsonschema:"last date these hours apply, YYYY-MM-DD, at most 90 days ahead; after it the defaults return. Omitted keeps the date already set; none makes the hours permanent"`
 }
 
 type Info struct {
@@ -68,7 +69,7 @@ func (s Schedule) Validate() error {
 	return nil
 }
 
-func apply(current Schedule, request Request, now time.Time) (Schedule, string, error) {
+func apply(current Schedule, storedThrough string, request Request, now time.Time) (Schedule, string, error) {
 	next := Schedule{Days: current.Days, From: current.From, Until: current.Until, Slack: current.Slack}
 	var err error
 	if request.From != "" {
@@ -89,7 +90,7 @@ func apply(current Schedule, request Request, now time.Time) (Schedule, string, 
 			return Schedule{}, "", err
 		}
 	}
-	through, err := parseThrough(request.Through, now)
+	through, err := resolveThrough(request, storedThrough, now)
 	if err != nil {
 		return Schedule{}, "", err
 	}
@@ -133,10 +134,17 @@ func dayNumber(token string) (int, error) {
 	return 0, fmt.Errorf("days: %q is not a day; use mon to sun, ranges such as mon-fri, or 1 to 7", token)
 }
 
-func parseThrough(value string, now time.Time) (string, error) {
-	if strings.TrimSpace(value) == "" {
+func resolveThrough(request Request, stored string, now time.Time) (string, error) {
+	switch value := strings.ToLower(strings.TrimSpace(request.Through)); value {
+	case "":
+		return stored, nil
+	case clearThrough:
 		return "", nil
 	}
+	return parseThrough(request.Through, now)
+}
+
+func parseThrough(value string, now time.Time) (string, error) {
 	day, err := time.ParseInLocation(dateLayout, strings.TrimSpace(value), now.Location())
 	if err != nil {
 		return "", fmt.Errorf("through must be a date as YYYY-MM-DD")

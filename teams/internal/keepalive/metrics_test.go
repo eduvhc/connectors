@@ -72,7 +72,7 @@ func label(set attribute.Set) string {
 	}
 	iterator := set.Iter()
 	iterator.Next()
-	return iterator.Attribute().Value.Emit()
+	return iterator.Attribute().Value.AsString()
 }
 
 type statusStep struct {
@@ -133,6 +133,7 @@ func TestMetricsFollowTheRounds(t *testing.T) {
 func TestMetricUnitsGiveThePrometheusNamesTheDashboardQueries(t *testing.T) {
 	f := newMetricsFixture(t, &statusStep{})
 	f.runner.Metrics.Tick(ResultOK, time.Second)
+	f.runner.Metrics.Transition(CategoryAway)
 	var data metricdata.ResourceMetrics
 	if err := f.reader.Collect(context.Background(), &data); err != nil {
 		t.Fatal(err)
@@ -147,8 +148,10 @@ func TestMetricUnitsGiveThePrometheusNamesTheDashboardQueries(t *testing.T) {
 		"presence.state.since":          "s",
 		"presence.last.success":         "s",
 		"presence.tick.duration":        "s",
-		"presence.consecutive.failures": "",
-		"presence.working.hours":        "",
+		"presence.consecutive.failures": "{failure}",
+		"presence.ticks":                "{tick}",
+		"presence.transitions":          "{transition}",
+		"presence.working.hours":        "{1}",
 	} {
 		if got, ok := units[name]; !ok || got != want {
 			t.Errorf("%s unit = %q (present %v), want %q", name, got, ok, want)
