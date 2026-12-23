@@ -22,7 +22,11 @@ func (i *FileInstaller) Replace(target Target, binary []byte) error {
 	if err := os.MkdirAll(filepath.Dir(target.Path), 0o755); err != nil {
 		return readOnlyOr(err, target, "create update directory")
 	}
-	if err := keepPrevious(target); err != nil {
+	digest := sha256Hex(binary)
+	if installed, err := fileSHA256(target.Path); err == nil && installed == digest {
+		return nil
+	}
+	if err := keepPrevious(target, digest); err != nil {
 		return readOnlyOr(err, target, "keep previous binary")
 	}
 	if err := writeAtomic(target.Path, binary, executableMode(target.Mode)); err != nil {
@@ -31,7 +35,7 @@ func (i *FileInstaller) Replace(target Target, binary []byte) error {
 	return nil
 }
 
-func keepPrevious(target Target) error {
+func keepPrevious(target Target, incoming string) error {
 	source := target.Path
 	if _, err := os.Stat(source); errors.Is(err, os.ErrNotExist) {
 		source = target.Running
@@ -46,6 +50,9 @@ func keepPrevious(target Target) error {
 	data, err := os.ReadFile(source)
 	if err != nil {
 		return err
+	}
+	if sha256Hex(data) == incoming {
+		return nil
 	}
 	return writeAtomic(previousPath(target.Path), data, info.Mode().Perm())
 }

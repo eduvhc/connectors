@@ -14,6 +14,7 @@ type Config struct {
 	UpdateDir  string
 	Max        string
 	AllowWrite bool
+	SmokeArgs  []string
 	Getenv     func(string) string
 }
 

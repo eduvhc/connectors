@@ -1,6 +1,7 @@
 package update
 
 import (
+	"context"
 	"fmt"
 	"runtime"
 	"time"
@@ -14,6 +15,7 @@ type Updater struct {
 	source    Source
 	installer Installer
 	now       func() time.Time
+	smoke     func(ctx context.Context, binary []byte, args []string) error
 }
 
 type Option func(*Updater)

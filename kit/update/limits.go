@@ -29,6 +29,9 @@ const (
 	downloadIdleTimeout = 30 * time.Second
 	maxReleasePages     = 10
 	maxRedirects        = 10
+	lockWait            = 2 * time.Minute
+	smokeTimeout        = 10 * time.Second
+	lockPoll            = 100 * time.Millisecond
 
 	defaultExecutableMode = os.FileMode(0o755)
 	maxErrorBodyBytes     = 4 << 10

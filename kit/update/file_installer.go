@@ -14,6 +14,7 @@ type FileInstaller struct {
 	Executable   func() (string, error)
 	EvalSymlinks func(string) (string, error)
 	Stat         func(string) (os.FileInfo, error)
+	Link         func(oldname, newname string) error
 }
 
 func NewFileInstaller(cfg Config) *FileInstaller {
@@ -32,6 +33,13 @@ func (i *FileInstaller) evalSymlinks() func(string) (string, error) {
 		return i.EvalSymlinks
 	}
 	return filepath.EvalSymlinks
+}
+
+func (i *FileInstaller) link() func(string, string) error {
+	if i.Link != nil {
+		return i.Link
+	}
+	return os.Link
 }
 
 func (i *FileInstaller) stat() func(string) (os.FileInfo, error) {

@@ -102,6 +102,7 @@ func newTestUpdater(version string, source Source, installer Installer) *Updater
 	u := New(cfg, WithSource(source), WithInstaller(installer))
 	u.version = version
 	u.goos, u.goarch = "linux", "amd64"
+	u.smoke = func(context.Context, []byte, []string) error { return nil }
 	return u
 }
 
