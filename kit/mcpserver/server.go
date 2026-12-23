@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eduvhc/connectors/kit/update"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -23,6 +24,7 @@ type Options struct {
 	MaxResultBytes int
 	ErrorText      func(error) string
 	Observe        func(context.Context, ToolCall)
+	Update         *update.Config
 }
 
 type ToolSpec struct {
@@ -87,6 +89,9 @@ func New(options Options) *Server {
 		Logger:       options.Logger,
 	})
 	server.server.AddReceivingMiddleware(server.observeCalls, server.coerceIntegers)
+	if options.Update != nil {
+		registerUpdate(server, update.New(*options.Update))
+	}
 	return server
 }
 

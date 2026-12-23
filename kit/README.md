@@ -56,21 +56,26 @@ the running OS and architecture (`<binary>_<version>_<os>_<arch>.tar.gz`) and it
 verifies SHA-256 and replaces the binary atomically. Only linux and darwin on amd64 and arm64 are supported.
 
 ```go
+var program = update.Program{Repo: "eduvhc/connectors", TagPrefix: "teams/v", Binary: "tms"}
+
 func main() {
-	_ = update.Prefer(cfg)
-	...
+	os.Exit(update.Run(program, version, func(version string) int {
+		return runProgram(version)
+	}))
 }
 
-cfg := update.Config{Repo: "eduvhc/connectors", TagPrefix: "teams/v", Binary: "tms", Version: version}
-updater := update.New(cfg)
+// the `update` subcommand
+code := program.Command(version)(ctx, args, os.Stdout, os.Stderr)
 
-run := update.Command(updater)
-code := run(ctx, os.Args[2:], os.Stdout, os.Stderr)
-
-for _, tool := range update.Tools(updater, update.Allowed(cfg, *allowUpdateFlag)) {
-	tool.Add(server)
-}
+// the `mcp` subcommand: --allow-update and --update-max
+updates := update.BindFlags(flags, program)
+_ = flags.Parse(cliapp.ReorderFlags(args, updates.ValueFlags()))
+cfg := updates.Config(version)
+server := mcpserver.New(mcpserver.Options{Name: "tms", Version: version, Update: &cfg})
 ```
+
+`Run` re-executes into the update directory's newer binary (`Prefer`) and then resolves the version. `mcpserver.Options.Update`
+registers the tools, so a connector writes none of that itself.
 
 - `Check`, `Apply` and `Rollback` return a `Result`: `currentVersion`, `latestVersion`, `restoredVersion`, `updateAvailable`,
   `updated`, `rolledBack`, `restartRequired`, `installMethod`, `updateCommand`, `devBuild`, `max`.
@@ -93,11 +98,10 @@ for _, tool := range update.Tools(updater, update.Allowed(cfg, *allowUpdateFlag)
 
 ### MCP tools
 
-`update.Tools(updater, allowWrite)` returns `update_check` always, and `update_apply` and `update_rollback` only when
-`allowWrite` is true. The names are fixed so a gateway can allow or deny them by name. Each write tool's description tells the
+`mcpserver.Options.Update` registers `update_check` always, and `update_apply` and `update_rollback` only when
+`Config.AllowWrite` is true, which `--allow-update` or `<PROGRAM>_ALLOW_UPDATE=1` set. The names are fixed so a gateway can allow or deny them by name. Each write tool's description tells the
 agent that the running server keeps the old version until the client restarts or reconnects, to make one test call, and to call
-`update_rollback` and reconnect if it fails. Who may update is the program's decision: its `--allow-update` flag or
-`<PROGRAM>_ALLOW_UPDATE=1`, through `update.Allowed`.
+`update_rollback` and reconnect if it fails.
 
 ### In a container
 

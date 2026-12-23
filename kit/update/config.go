@@ -6,13 +6,14 @@ import (
 )
 
 type Config struct {
-	Repo      string
-	TagPrefix string
-	Binary    string
-	Version   string
-	UpdateDir string
-	Max       string
-	Getenv    func(string) string
+	Repo       string
+	TagPrefix  string
+	Binary     string
+	Version    string
+	UpdateDir  string
+	Max        string
+	AllowWrite bool
+	Getenv     func(string) string
 }
 
 func (c Config) resolved() Config {
@@ -25,6 +26,7 @@ func (c Config) resolved() Config {
 	if c.Max == "" {
 		c.Max = strings.TrimSpace(c.Env(updateMaxSuffix))
 	}
+	c.AllowWrite = c.AllowWrite || allowedByEnv(c)
 	c.Version = ResolveVersion(c.Version)
 	return c
 }
@@ -41,10 +43,7 @@ func (c Config) Env(suffix string) string {
 	return getenv(c.EnvName(suffix))
 }
 
-func Allowed(cfg Config, flag bool) bool {
-	if flag {
-		return true
-	}
+func allowedByEnv(cfg Config) bool {
 	switch strings.ToLower(strings.TrimSpace(cfg.Env(allowSuffix))) {
 	case "1", "true", "yes":
 		return true
