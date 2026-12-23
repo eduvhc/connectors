@@ -48,8 +48,8 @@ tms presence status [--json]
 tms sync [--json] [--conversation ID] [--limit 25] [--messages 50]
 tms cache status [--json]
 tms cache clear [--conversation ID] [--json]
-tms mcp [--http ADDR]
-tms update [--check] [--json]
+tms mcp [--http ADDR] [--allow-update] [--update-max VERSION]
+tms update [--check | --rollback] [--json]
 tms --version
 ```
 
@@ -63,14 +63,14 @@ tms --version
 - `sync` — explicitly copies recent conversations, messages and sender names into the local cache using read-only Teams calls. `--conversation` narrows to one chat or channel link/ID; `--limit` and `--messages` bound the work. A failed conversation is reported without stopping the rest, and the command exits 1 when any conversation failed.
 - `cache status` — shows the cache file path and row counts.
 - `cache clear` — deletes all cached rows, or one conversation’s rows and metadata, then compacts the database.
-- `mcp` — runs a read-only MCP server over stdio by default, or Streamable HTTP with `--http ADDR`. It exposes `status`, `chats`, `channels`, `messages`, `people`, `calendar`, `presence`, `sync` and `cache_status`; `login`, `update` and `cache clear` stay CLI-only.
-- `update` — checks the latest GitHub release and updates a direct install in place after verifying its SHA-256 checksum. `--check` only reports availability for any build. Homebrew installs stay under Homebrew, and development builds are refused when applying an update.
+- `mcp` — runs a read-only MCP server over stdio by default, or Streamable HTTP with `--http ADDR`. It exposes `status`, `chats`, `channels`, `messages`, `people`, `calendar`, `presence`, `sync`, `cache_status` and `update_check`; `login` and `cache clear` stay CLI-only. `--allow-update` (or `TMS_ALLOW_UPDATE=1`) adds `update_apply` and `update_rollback`.
+- `update` — checks the latest `teams/v*` GitHub release and updates in place after verifying its SHA-256 checksum, keeping the old binary as `tms.previous`. `--check` only reports availability for any build, and `--rollback` restores the previous binary. Development builds are refused when applying. Implemented by [`kit/update`](../kit/README.md#update).
 
 Data goes to stdout and errors to stderr. Add `--json` for stable structured output.
 
 ## MCP server
 
-`tms mcp` serves the same read-only Teams content and typed operations over the Model Context Protocol, in the same binary and with the same sign-in and cache as the CLI. It does not expose `login`, `update`, `cache clear` or presence writes.
+`tms mcp` serves the same read-only Teams content and typed operations over the Model Context Protocol, in the same binary and with the same sign-in and cache as the CLI. It does not expose `login`, `cache clear` or presence writes. The only write tools are `update_apply` and `update_rollback`, and only with `--allow-update`.
 
 ```bash
 tms mcp
@@ -104,20 +104,24 @@ Behind a remote gateway, run `tms mcp --http` on the machine that owns the sign-
 
 ## Updating
 
-Release archives and `go install` binaries can update themselves:
+Release archives and `go install` binaries can update themselves with the shared [`kit/update`](../kit/README.md#update):
 
 ```bash
 tms update --check
 tms update
+tms update --rollback
 tms update --json
 ```
 
-`tms update` resolves the latest published GitHub release, compares semantic versions, downloads the archive for the current OS/architecture and its checksums manifest, verifies SHA-256, extracts the binary and replaces the executable atomically. Failed checks or downloads leave the current binary untouched.
+`tms update` resolves the latest published `teams/v*` release, compares semantic versions, downloads the archive for the current OS/architecture and its checksums manifest, verifies SHA-256, extracts the binary and replaces the executable atomically, keeping the old one as `tms.previous`. Failed checks or downloads leave the current binary untouched. Running processes keep the old version until restarted.
 
 - `--check` reports `currentVersion`, `latestVersion`, `updateAvailable`, `installMethod`, `devBuild` and `updateCommand` when relevant, without downloading or replacing anything.
-- mise installs (`mise/installs/`) are not overwritten; use `mise upgrade github:eduvhc/connectors`. `tms update --check` reports availability with `installMethod: "mise"` and `updateCommand`, and `tms update --json` returns that structured refusal with exit 1.
-- Development builds (`tms --version` prints `dev`) can use `--check` to see the latest release (`devBuild: true`); `tms update` refuses so a checkout or `go run` binary is never replaced.
-- Updates run only when `tms update` is invoked. No command checks or installs updates in the background, and update requests need no Teams sign-in.
+- `--rollback` swaps `tms.previous` back and reports both versions; it fails clearly when there is no previous file.
+- mise installs (`mise/installs/`) are not overwritten; use `mise upgrade github:eduvhc/connectors`. A read-only location is refused with the variable to set. `tms update --json` returns the structured refusal with exit 1.
+- Development builds (`tms --version` prints `dev`) can use `--check` (`devBuild: true`); `tms update` refuses so a checkout or `go run` binary is never replaced.
+- `go install github.com/eduvhc/connectors/teams/cmd/tms@v0.9.0` reports 0.9.0 from the build info.
+- In a container, `TMS_UPDATE_DIR` points at a persistent volume, `TMS_ALLOW_UPDATE=1` exposes the MCP write tools and `TMS_UPDATE_MAX=0.7` refuses releases above 0.7.x. See [Update in a container](../kit/README.md#in-a-container).
+- Updates run only when `tms update` or an allowed MCP tool is invoked. Nothing checks in the background, and update requests need no Teams sign-in.
 
 ## Local cache
 
@@ -230,12 +234,11 @@ It emits HTTP spans plus `tms.client.requests` and `tms.client.request.duration`
 | `client/telemetry.go` | OpenTelemetry layer |
 | `internal/app/` | Kernel use cases and ports (`Source`, `Store`): sync, cached reads, people resolution, cache status/clear |
 | `internal/cache/sqlite/` | SQLite adapter behind `app.Store`, versioned migrations and WAL |
-| `internal/update/` | Self-update kernel: release lookup, checksum/archive verification, atomic replacement and install-method detection |
 | `mcp/` | MCP tool adapter: typed read-only tools, compact results, limits and safe errors over `internal/app` and `client` |
 | `cli/` | Presentation adapter: command app, one file per command; `App` accepts writers, source, store and updater |
 | `cmd/tms/main.go` | Tiny entry point that calls `cli.Main` |
 
-Dependencies point inward: `client` owns Microsoft endpoints and never imports cache, update or CLI code; `internal/app` defines the `Source` and `Store` ports it consumes; `internal/cache/sqlite` implements `Store`; `internal/update` defines its own `Source` and `Installer` ports with GitHub and filesystem adapters; `cli` wires the real adapters and renders results. Tests replace the ports with fakes.
+Dependencies point inward: `client` owns Microsoft endpoints and never imports cache, update or CLI code; `internal/app` defines the `Source` and `Store` ports it consumes; `internal/cache/sqlite` implements `Store`; `cli` wires the real adapters and renders results. Tests replace the ports with fakes.
 
 Team content operations are fixed GET calls; presence adds typed heartbeat and preferred-status calls. People lookup uses Microsoft Graph `/users`; `--from` filters messages on the canonical sender MRI. There is no generic request method and no send, edit, delete, react or mark-read operation.
 
@@ -246,7 +249,7 @@ git tag -a teams/v0.9.0 -m "teams v0.9.0"
 git push origin teams/v0.9.0
 ```
 
-A `teams/v*` tag runs tests and GoReleaser through the repository's [release workflow](../.github/workflows/release.yml), publishing archives, checksums and notes. `tms update` looks only at `teams/v*` releases. `tms --version` reports the tagged version.
+A `teams/v*` tag runs tests and GoReleaser through the repository's [release workflow](../.github/workflows/release.yml), publishing archives, checksums and notes. `tms update` looks only at `teams/v*` releases, through [`kit/update`](../kit/README.md#update). `tms --version` reports the tagged version.
 
 ## Development
 
@@ -255,4 +258,4 @@ go test ./...
 go vet ./...
 ```
 
-The public SDK is the `client` package (`github.com/eduvhc/connectors/teams/client`), use cases and ports live in `internal/app`, storage is an adapter in `internal/cache/sqlite`, self-update lives in `internal/update` behind `Source` and `Installer` ports, the MCP tools are in `mcp`, and the command app is `cli` behind a small `Backend` interface with `cmd/tms/main.go` as the tiny entry point. CLI helpers and the MCP server plumbing come from [`kit`](../kit). API endpoint notes are in [`docs/upstream-api.md`](docs/upstream-api.md). This is an unofficial project, not affiliated with Microsoft; use it only with accounts you are authorized to use and in line with your organization's policies.
+The public SDK is the `client` package (`github.com/eduvhc/connectors/teams/client`), use cases and ports live in `internal/app`, storage is an adapter in `internal/cache/sqlite`, updating comes from `kit/update`, the MCP tools are in `mcp`, and the command app is `cli` behind a small `Backend` interface with `cmd/tms/main.go` as the tiny entry point. CLI helpers and the MCP server plumbing come from [`kit`](../kit). API endpoint notes are in [`docs/upstream-api.md`](docs/upstream-api.md). This is an unofficial project, not affiliated with Microsoft; use it only with accounts you are authorized to use and in line with your organization's policies.

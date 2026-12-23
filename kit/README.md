@@ -9,8 +9,9 @@ Shared Go helpers for agent-facing command-line tools and their MCP servers.
 - `text`: cutting text to a length, HTML to plain text without quoted replies, and stripping quoted mail and signatures.
 - `command`: runs a command by absolute path without a shell, with a clean environment, a timeout, an output limit and redacted errors; `Parallel` runs calls with a concurrency limit, keeps their order and stops at the first error.
 - `mcpserver`: typed MCP servers over stdio or Streamable HTTP, built on the official Model Context Protocol Go SDK.
+- `update`: a program updates itself from its GitHub release, with a kept previous binary, rollback, an optional writable install directory, and ready-made `update` subcommand and MCP tools.
 
-The packages contain no domain clients, sessions or command implementations. Each tool keeps those in its own repository and imports only the helpers it needs.
+`update` is the only package with network access, and only to GitHub releases when a command or tool asks it to. The packages contain no domain clients, sessions or command implementations. Each tool keeps those in its own repository and imports only the helpers it needs.
 
 ```sh
 cd kit
@@ -47,3 +48,73 @@ err := server.ServeHTTP(ctx, mcpserver.HTTPOptions{
 	TokenFileEnv: "EXAMPLE_MCP_TOKEN_FILE",
 })
 ```
+
+## Update
+
+`update` finds the newest non-draft, non-prerelease release whose tag starts with `TagPrefix`, downloads the archive for
+the running OS and architecture (`<binary>_<version>_<os>_<arch>.tar.gz`) and its `<binary>_<version>_checksums.txt`,
+verifies SHA-256 and replaces the binary atomically. Only linux and darwin on amd64 and arm64 are supported.
+
+```go
+func main() {
+	_ = update.Prefer(cfg)
+	...
+}
+
+cfg := update.Config{Repo: "eduvhc/connectors", TagPrefix: "teams/v", Binary: "tms", Version: version}
+updater := update.New(cfg)
+
+run := update.Command(updater)
+code := run(ctx, os.Args[2:], os.Stdout, os.Stderr)
+
+for _, tool := range update.Tools(updater, update.Allowed(cfg, *allowUpdateFlag)) {
+	tool.Add(server)
+}
+```
+
+- `Check`, `Apply` and `Rollback` return a `Result`: `currentVersion`, `latestVersion`, `restoredVersion`, `updateAvailable`,
+  `updated`, `rolledBack`, `restartRequired`, `installMethod`, `updateCommand`, `devBuild`, `max`.
+- `Source` and `Installer` are interfaces; `update.New(cfg, update.WithSource(s), update.WithInstaller(i))` swaps them, so
+  tests need no network or files.
+- Version: an empty or `dev` `Config.Version` is read from the build info, so `go install ...@v0.9.0` reports 0.9.0. A
+  `(devel)` build stays `dev`, can `Check`, and refuses `Apply` and `Rollback`.
+- Apply keeps the replaced binary as `<binary>.previous` with the same mode. `Rollback` swaps the two atomically, so a
+  second rollback goes forward again, and fails with `ErrNoPrevious` when there is no previous file.
+- A mise install (`/mise/installs/`) is refused with the command to use, `mise upgrade github:<repo>`. A location that is not
+  writable is refused at run time with the environment variable to set, not by policy: the same binary works where it can
+  write.
+- `<binary>.update.json` next to the written binary records `current`, `previous`, `updatedAt` and `releaseUrl`, so an
+  operator or agent can see what ran and what a rollback restores.
+
+### Command
+
+`update.Command(updater)` is the whole `update` subcommand: `update` installs, `update --check` only looks,
+`update --rollback` restores, and `--json` prints the `Result`. A managed install with `--json` prints the result and exits 1.
+
+### MCP tools
+
+`update.Tools(updater, allowWrite)` returns `update_check` always, and `update_apply` and `update_rollback` only when
+`allowWrite` is true. The names are fixed so a gateway can allow or deny them by name. Each write tool's description tells the
+agent that the running server keeps the old version until the client restarts or reconnects, to make one test call, and to call
+`update_rollback` and reconnect if it fails. Who may update is the program's decision: its `--allow-update` flag or
+`<PROGRAM>_ALLOW_UPDATE=1`, through `update.Allowed`.
+
+### In a container
+
+An image's filesystem is often read-only, and a restart discards writes to it. Mount a persistent volume and point the program at it:
+
+| Variable | Use |
+| --- | --- |
+| `<PROGRAM>_UPDATE_DIR` | Writable directory, for example `/data/bin`. `Apply` and `Rollback` work there and leave the image's binary alone |
+| `<PROGRAM>_ALLOW_UPDATE` | `1` exposes `update_apply` and `update_rollback` over MCP |
+| `<PROGRAM>_UPDATE_MAX` | `MAJOR` or `MAJOR.MINOR`: never offer a release above it, so `0.7` allows only 0.7.x |
+
+```sh
+docker run -v tms-bin:/data/bin -e TMS_UPDATE_DIR=/data/bin -e TMS_ALLOW_UPDATE=1 -e TMS_UPDATE_MAX=0.7 image tms mcp
+```
+
+The first `Apply` writes the new binary and `tms.previous` (a copy of the image's binary) to the volume. `update.Prefer(cfg)`,
+called first in `main`, runs `exec` on `<dir>/<binary>` when the version in its state file is newer than the running
+version; `<PROGRAM>_UPDATE_REEXEC` guards against loops. After a rollback the state file names the older version, so the image's
+binary runs again once it is the newer or equal one. Deleting the volume returns to the image. The program is still the old
+version until the process restarts, which in a container means the gateway reconnects or the container restarts.

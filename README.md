@@ -7,7 +7,7 @@ named after the service, with the same parts inside.
 | --- | --- | --- | --- |
 | [`teams`](teams) | Microsoft Teams | `tms` | `client`, `cli`, `mcp` |
 | [`google`](google) | Gmail, Calendar, Drive, Docs, Tasks | `gmcp` | `client`, `mcp` |
-| [`kit`](kit) | Shared helpers, no service | none | `mcpserver`, `cliapp`, `command`, `clock`, `text` |
+| [`kit`](kit) | Shared helpers, no service | none | `mcpserver`, `cliapp`, `command`, `clock`, `text`, `update` |
 
 ## Layout
 
@@ -26,6 +26,8 @@ named after the service, with the same parts inside.
 - Every program serves its MCP tools with the `mcp` subcommand, so a gateway runs `tms mcp` or `gmcp mcp` the same way.
 - Imports only point down: `cmd` uses `cli` and `mcp`, they use `client`, and everything may use `kit`. `kit` knows no
   service, and nothing here imports private code.
+- Every program has an `update` subcommand and, behind `--allow-update`, MCP tools to update and roll back, both from
+  [`kit/update`](kit/README.md#update). Releases are found by tag prefix (`teams/v`, `google/v`).
 - Private connectors live in a private repository with the same layout and import
   `github.com/eduvhc/connectors/kit` like any other module.
 
@@ -47,7 +49,7 @@ Each module is released on its own with a tag `<connector>/v<version>`:
 git tag -a teams/v0.9.0 -m "teams v0.9.0" && git push origin teams/v0.9.0
 ```
 
-A connector built against a changed `kit` needs that `kit` tagged first (`kit/v0.2.0`) and required in its `go.mod`,
+A connector built against a changed `kit` (for example `kit/v0.2.0`, which adds `update`) needs that `kit` tagged first (`kit/v0.2.0`) and required in its `go.mod`,
 because releases build with `GOWORK=off`. A `kit` tag publishes only the Go module. A connector tag runs its tests,
 builds archives and checksums with GoReleaser, and publishes them on a GitHub release under the same tag. Install with
 `go install` or mise from those releases; there is no Homebrew tap.

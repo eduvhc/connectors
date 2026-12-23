@@ -40,6 +40,7 @@ agent's context stays small.
 ```sh
 gmcp mcp                       # stdio
 gmcp mcp --http 127.0.0.1:8766 # Streamable HTTP, needs GMCP_TOKEN or GMCP_TOKEN_FILE
+gmcp update --check            # newer google/v* release?
 ```
 
 | Variable | Use |
@@ -48,9 +49,21 @@ gmcp mcp --http 127.0.0.1:8766 # Streamable HTTP, needs GMCP_TOKEN or GMCP_TOKEN
 | `GOOGLE_WORKSPACE_CREDENTIALS` | An `authorized_user` JSON, written to a private temporary file for `gws` |
 | `GOOGLE_WORKSPACE_CLI_CREDENTIALS_FILE` | A credential file `gws` reads, when the JSON isn't given |
 | `TZ` | The time zone for dates and times |
+| `GMCP_ALLOW_UPDATE` | `1`, or `--allow-update`, adds the `update_apply` and `update_rollback` tools |
+| `GMCP_UPDATE_DIR` | A writable directory, for containers: updates and the previous binary go there |
+| `GMCP_UPDATE_MAX` | `MAJOR` or `MAJOR.MINOR`, or `--update-max`: never update above it |
 
 `gws` runs with only these variables, `HOME` and the TLS certificate paths. Each tool call starts `gws` once, about
 0.3 to 1.5 seconds; list tools fetch details five at a time.
+
+## Update
+
+`gmcp update` installs the latest `google/v*` release after checking its SHA-256 and keeps the old binary as `gmcp.previous`;
+`gmcp update --check` only looks and `gmcp update --rollback` restores it. `gmcp mcp` always offers the read-only
+`update_check` tool, and `update_apply` and `update_rollback` only with `--allow-update`; these three are extra to the 12 tools
+above. The server stays the old version until the client reconnects. mise installs are updated with
+`mise upgrade github:eduvhc/connectors`. Everything is in [`kit/update`](../kit/README.md#update), including how a container
+uses a persistent volume.
 
 ## Layout
 
@@ -58,7 +71,7 @@ gmcp mcp --http 127.0.0.1:8766 # Streamable HTTP, needs GMCP_TOKEN or GMCP_TOKEN
 | --- | --- |
 | `client/` | Runs `gws` with a clean environment and turns its errors into sign-in or API errors |
 | `mcp/` | One file per tool; shared Gmail and Calendar types in `gmail.go` and `calendar.go` |
-| `cmd/gmcp/` | The program: `gmcp mcp` and `gmcp version` |
+| `cmd/gmcp/` | The program: `gmcp mcp`, `gmcp update` and `gmcp version` |
 
 ## Develop
 
