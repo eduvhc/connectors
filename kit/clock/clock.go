@@ -7,6 +7,10 @@ import (
 	"time"
 )
 
+// Zone returns the location for a request. A non-empty requested name must be a
+// valid IANA zone or Zone fails. Otherwise it tries the TZ variable and then
+// each fallback in order, skipping empty, "Local" and unknown names without
+// error, and ends at UTC, so a bad TZ never fails a call.
 func Zone(requested string, fallbacks ...string) (*time.Location, error) {
 	if requested = strings.TrimSpace(requested); requested != "" {
 		location, err := time.LoadLocation(requested)

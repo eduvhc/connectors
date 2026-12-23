@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eduvhc/connectors/kit/telemetry"
+	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
@@ -128,5 +129,40 @@ func TestEnumNeedsValues(t *testing.T) {
 	meter := sdkmetric.NewMeterProvider().Meter("demo")
 	if err := telemetry.Enum(meter, "demo.state", "category", nil, func() string { return "" }); err != telemetry.ErrNoValues {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestDisabledOnlyForTrue(t *testing.T) {
+	env := map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://otel:4318"}
+	get := func(key string) string { return env[key] }
+	for value, enabled := range map[string]bool{"TRUE": false, "True": false, "true": false, "1": true, "yes": true, "false": true, "": true} {
+		env["OTEL_SDK_DISABLED"] = value
+		if telemetry.Enabled(get) != enabled {
+			t.Fatalf("OTEL_SDK_DISABLED=%q enabled = %v", value, !enabled)
+		}
+	}
+}
+
+func TestStartRejectsUnsupportedProtocol(t *testing.T) {
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1")
+	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc")
+	if _, err := telemetry.Start(context.Background(), telemetry.Options{Name: "demo"}); err == nil {
+		t.Fatal("grpc protocol accepted")
+	}
+}
+
+func TestEnumDoesNotMutateCallerOptions(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	meter := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("demo")
+	options := make([]metric.Int64ObservableGaugeOption, 0, 4)
+	options = append(options, metric.WithDescription("state"))
+	if err := telemetry.Enum(meter, "demo.state", "state", []string{"a"}, func() string { return "a" }, options...); err != nil {
+		t.Fatal(err)
+	}
+	if err := telemetry.Enum(meter, "demo.other", "state", []string{"a"}, func() string { return "a" }, options...); err != nil {
+		t.Fatal(err)
+	}
+	if got := options[:2][1]; got != nil {
+		t.Fatalf("caller backing array was written: %v", got)
 	}
 }

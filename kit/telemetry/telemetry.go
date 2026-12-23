@@ -3,6 +3,7 @@ package telemetry
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 
@@ -25,23 +26,27 @@ var endpointVariables = []string{
 	"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
 }
 
+var protocolVariables = []string{
+	"OTEL_EXPORTER_OTLP_PROTOCOL",
+	"OTEL_EXPORTER_OTLP_TRACES_PROTOCOL",
+	"OTEL_EXPORTER_OTLP_METRICS_PROTOCOL",
+}
+
 type Options struct {
 	Name    string
 	Version string
 }
 
 type Telemetry struct {
-	meters   *sdkmetric.MeterProvider
-	tracers  *sdktrace.TracerProvider
-	shutdown []func(context.Context) error
+	meters  *sdkmetric.MeterProvider
+	tracers *sdktrace.TracerProvider
 }
 
 func Enabled(getenv func(string) string) bool {
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	switch strings.ToLower(getenv("OTEL_SDK_DISABLED")) {
-	case "1", "true", "yes", "on":
+	if strings.EqualFold(strings.TrimSpace(getenv("OTEL_SDK_DISABLED")), "true") {
 		return false
 	}
 	for _, name := range endpointVariables {
@@ -52,9 +57,16 @@ func Enabled(getenv func(string) string) bool {
 	return false
 }
 
+// Start switches telemetry on when Enabled reports it and returns nil
+// otherwise. It exports over OTLP/HTTP protobuf only and fails on a
+// grpc or http/json OTEL_EXPORTER_OTLP_*PROTOCOL. A service.name in
+// OTEL_SERVICE_NAME or OTEL_RESOURCE_ATTRIBUTES wins over Options.Name.
 func Start(ctx context.Context, options Options) (*Telemetry, error) {
 	if !Enabled(nil) {
 		return nil, nil
+	}
+	if err := checkProtocol(os.Getenv); err != nil {
+		return nil, err
 	}
 	name := options.Name
 	if name == "" {
@@ -87,6 +99,15 @@ func Start(ctx context.Context, options Options) (*Telemetry, error) {
 	otel.SetTracerProvider(tracers)
 	otel.SetMeterProvider(meters)
 	return &Telemetry{meters: meters, tracers: tracers}, nil
+}
+
+func checkProtocol(getenv func(string) string) error {
+	for _, name := range protocolVariables {
+		if value := strings.TrimSpace(getenv(name)); value != "" && value != "http/protobuf" {
+			return fmt.Errorf("%s=%s is not supported; only http/protobuf is", name, value)
+		}
+	}
+	return nil
 }
 
 func (t *Telemetry) Meter(name string) metric.Meter {
