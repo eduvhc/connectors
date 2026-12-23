@@ -3,6 +3,7 @@ package command_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -47,6 +48,36 @@ func TestParallelReturnsFirstRealError(t *testing.T) {
 		return 0, ctx.Err()
 	})
 	if !errors.Is(err, failure) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestParallelStartsOnlyLimitGoroutinesAndMatchesWrappedCancel(t *testing.T) {
+	var started atomic.Int32
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		_, err := command.Parallel(context.Background(), make([]int, 50), 2, func(context.Context, int) (int, error) {
+			started.Add(1)
+			<-release
+			return 0, nil
+		})
+		done <- err
+	}()
+	time.Sleep(100 * time.Millisecond)
+	if got := started.Load(); got > 2 {
+		t.Fatalf("started %d calls with limit 2", got)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := command.Parallel(ctx, []int{1}, 1, func(ctx context.Context, _ int) (int, error) {
+		return 0, fmt.Errorf("wrapped: %w", ctx.Err())
+	})
+	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
 	}
 }

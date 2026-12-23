@@ -1,19 +1,16 @@
 package command
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os/exec"
 	"path/filepath"
-	"regexp"
-	"strings"
 	"time"
 )
 
 const (
+	waitDelay        = 2 * time.Second
 	defaultTimeout   = 60 * time.Second
 	defaultMaxOutput = 1 << 20
 	maxErrorText     = 500
@@ -40,6 +37,8 @@ func (e *Error) Error() string {
 	return e.Stderr
 }
 
+var errTimeout = errors.New("command timed out")
+
 var ErrOutputTooLarge = errors.New("command output is over the limit; narrow the request")
 
 func Output(ctx context.Context, command Command) ([]byte, error) {
@@ -54,72 +53,39 @@ func Output(ctx context.Context, command Command) ([]byte, error) {
 	if maxOutput <= 0 {
 		maxOutput = defaultMaxOutput
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, command.Path, command.Args...)
+	runCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	timer := time.AfterFunc(timeout, func() { cancel(errTimeout) })
+	defer timer.Stop()
+	cmd := exec.CommandContext(runCtx, command.Path, command.Args...)
+	configureProcess(cmd)
+	cmd.WaitDelay = waitDelay
 	cmd.Env = command.Env
 	if cmd.Env == nil {
 		cmd.Env = []string{}
 	}
 	cmd.Dir = command.Dir
 	cmd.Stdin = nil
-	stdout := &limitedBuffer{limit: maxOutput}
+	stdout := &limitedBuffer{limit: maxOutput, onOver: func() { cancel(ErrOutputTooLarge) }}
 	stderr := &limitedBuffer{limit: maxErrorText * 4}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	err := cmd.Run()
-	if ctx.Err() != nil {
-		return nil, fmt.Errorf("command timed out after %s", timeout)
-	}
 	if stdout.over {
 		return nil, ErrOutputTooLarge
 	}
-	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			return nil, &Error{ExitCode: exitErr.ExitCode(), Stderr: Redact(stderr.String())}
-		}
-		return nil, err
+	if err == nil {
+		return stdout.Bytes(), nil
 	}
-	return stdout.Bytes(), nil
-}
-
-var secretLike = regexp.MustCompile(`(?i)(bearer\s+|token["'=:\s]+|secret["'=:\s]+)[A-Za-z0-9._~+/=-]{8,}|ya29\.[A-Za-z0-9._-]+|1//[A-Za-z0-9._-]{20,}|eyJ[A-Za-z0-9._-]{20,}`)
-
-func Redact(text string) string {
-	text = strings.TrimSpace(secretLike.ReplaceAllString(text, "[redacted]"))
-	if len(text) > maxErrorText {
-		text = text[:maxErrorText] + "…"
+	if errors.Is(context.Cause(runCtx), errTimeout) {
+		return nil, fmt.Errorf("command timed out after %s", timeout)
 	}
-	return text
-}
-
-type limitedBuffer struct {
-	buffer bytes.Buffer
-	limit  int
-	over   bool
-}
-
-func (b *limitedBuffer) Write(p []byte) (int, error) {
-	room := b.limit - b.buffer.Len()
-	if room <= 0 {
-		b.over = true
-		return len(p), nil
+	if ctx.Err() != nil {
+		return nil, fmt.Errorf("command canceled: %w", ctx.Err())
 	}
-	if len(p) > room {
-		b.over = true
-		_, _ = b.buffer.Write(p[:room])
-		return len(p), nil
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		return nil, &Error{ExitCode: exitErr.ExitCode(), Stderr: Redact(stderr.String())}
 	}
-	return b.buffer.Write(p)
+	return nil, err
 }
-
-func (b *limitedBuffer) Bytes() []byte {
-	return b.buffer.Bytes()
-}
-
-func (b *limitedBuffer) String() string {
-	return b.buffer.String()
-}
-
-var _ io.Writer = (*limitedBuffer)(nil)
