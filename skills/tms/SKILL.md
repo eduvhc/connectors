@@ -1,6 +1,6 @@
 ---
 name: tms
-description: Read Microsoft Teams chats, channels, messages, threads and calendar, and check current presence, with the tms CLI. Use for recent conversations, channel history, meeting chats, calendar agenda, join links and presence.
+description: Read Microsoft Teams chats, channels, messages, threads and calendar, check current presence, filter messages by person, and sync or read a local cache, with the tms CLI. Use for recent conversations, channel history, meeting chats, calendar agenda, join links, presence and offline Teams reads.
 ---
 
 # Microsoft Teams
@@ -15,11 +15,13 @@ tms auth status --json
 ```
 
 If `signedIn` and `authzOk` are true, proceed. If `needsLogin` is true, ask the user to run `tms login` and approve the
-printed code once, then continue. Read commands never prompt.
+printed code once, then continue. Commands never prompt.
 
 ## Commands
 
 ```bash
+tms auth status --json
+tms login
 tms chats --json -n 20
 tms channels --json [filter]
 tms messages --json <conversation-or-team-link> -n 30
@@ -31,7 +33,7 @@ tms presence status --json
 tms sync --json
 tms chats --json --cached -n 20
 tms messages --json <conversation> --cached -n 30
-tms messages --json <conversation> --cached --from "Name or email" -n 30
+tms messages --json <conversation> --cached --from "Name or MRI" -n 30
 tms people find "Name" --json --cached
 tms cache status --json
 tms cache clear [--conversation ID] --json
@@ -48,11 +50,14 @@ tms cache clear [--conversation ID] --json
   `isAllDay` and `response`.
 - `presence status` reports the signed-in user's `availability`, `activity`, `outOfOffice` and preferred override.
 - `sync` copies recent conversations, messages and sender names into the local cache. It reads from Teams and only
-  writes local cache state; it does not send, reply or change Teams. `--limit` and `--messages` keep it small.
+  writes local cache state; it does not send, reply or change Teams. `--limit` and `--messages` keep it small, and
+  `--conversation ID` or a Teams link limits it to one conversation.
 - `--cached` reads local cache only, with no network or sign-in calls. Use it after a sync for quick or offline
-  questions. Cached people come from synced message senders; cached `--from` accepts a cached name/email or an MRI.
-  Cached results are whatever was synced, so `-n` counts cached matches and `--scan-limit` does not apply.
-- `cache status` shows cached row counts; `cache clear` removes local cache content when the user asks to reset it.
+  questions. Cached people come from synced message senders and usually hold a name and MRI only; cached `--from`
+  accepts a cached name or an MRI. Cached results are whatever was synced, so `-n` counts cached matches and
+  `--scan-limit` does not apply.
+- `cache status` shows cached row counts; `cache clear` removes local cache content (or one conversation's data) when
+  the user asks to reset it.
 
 ## Rules
 
