@@ -11,7 +11,7 @@ require (
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
-	golang.org/x/mod v0.42.0
+	golang.org/x/mod v0.44.0
 )
 
 require (
