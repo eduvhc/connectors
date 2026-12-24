@@ -1,5 +1,5 @@
-github.com/eduvhc/connectors/kit v0.5.0 h1:mCippbZtEju0iFLBlnltl7sQsaPlSfmScnXMOhjmVdw=
-github.com/eduvhc/connectors/kit v0.5.0/go.mod h1:qF7121Yk6SVlXGx5RJ/UHFFB3xR8WB1BxKCLBXsR8sQ=
+github.com/eduvhc/connectors/kit v0.6.0 h1:gdQ59vs2ZEOlc1VC8VCbhwU4Hl8xAHqQWMqveqUassM=
+github.com/eduvhc/connectors/kit v0.6.0/go.mod h1:qF7121Yk6SVlXGx5RJ/UHFFB3xR8WB1BxKCLBXsR8sQ=
 github.com/golang-jwt/jwt/v5 v5.3.1 h1:kYf81DTWFe7t+1VvL7eS+jKFVWaUnK9cB1qbwn63YCY=
 github.com/golang-jwt/jwt/v5 v5.3.1/go.mod h1:fxCRLWMO43lRc8nhHWY6LGqRcf+1gQWArsqaEUEa5bE=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=

@@ -3,7 +3,7 @@ module github.com/eduvhc/connectors/google
 go 1.27.5
 
 require (
-	github.com/eduvhc/connectors/kit v0.5.0
+	github.com/eduvhc/connectors/kit v0.6.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 )
 
