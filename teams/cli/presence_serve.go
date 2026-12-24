@@ -23,7 +23,8 @@ func (a *App) servePresence(ctx context.Context, runner *keepalive.Runner, sourc
 			TokenFileEnv:     "TMS_MCP_TOKEN_FILE",
 			AllowNonLoopback: true,
 		}
-		if _, err := server.HTTPHandler(options); err != nil {
+		prepared, err := server.Prepare(options)
+		if err != nil {
 			fmt.Fprintln(a.err, "tms presence run:", err)
 			return 1
 		}
@@ -32,7 +33,7 @@ func (a *App) servePresence(ctx context.Context, runner *keepalive.Runner, sourc
 		served := make(chan struct{})
 		go func() {
 			defer close(served)
-			if err := server.ServeHTTP(ctx, options); err != nil && ctx.Err() == nil {
+			if err := prepared.Serve(ctx); err != nil && ctx.Err() == nil {
 				fmt.Fprintln(a.err, "tms presence: the working-hours tools stopped, presence keeps running:", err)
 			}
 		}()
