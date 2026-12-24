@@ -11,3 +11,10 @@ Read [README.md](README.md) first, then the README and `AGENTS.md` of the connec
   inside package `mcp`).
 - Never import private code, company names or internal endpoints into this public repository.
 - Changing `kit` and a connector together is fine in one pull request; tag `kit` before the connector's release.
+- Leave the code better than you found it. Every change gets a review of the code it touches: bugs, security, naming,
+  file size and whether the design still fits. Refactor what that review finds in the same pull request when it is
+  small, or in a follow-up pull request when it is not, each with a test that fails first.
+- Before merging, `go test -race ./...`, `staticcheck ./...` and `govulncheck ./...` pass in every module the change
+  touches, and CI is green.
+- A weekly review session reviews the week's changes the same way, fixes what it finds in pull requests and releases
+  them; see [README.md](README.md#reviews).

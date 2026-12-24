@@ -61,3 +61,10 @@ GoReleaser's own monorepo support is a paid feature, so the workflow publishes t
 It waits until a release is three days old and groups routine Go module and Action updates every Monday before 06:00;
 a minor update of a 0.x release gets its own PR. Security fixes skip the wait. A new `kit` release is proposed to
 `teams` and `google` at once, in a PR of its own. The `go` directive moves by hand.
+
+## Reviews
+
+Every Monday at 08:00 Lisbon time a scheduled OpenCode session reviews what changed in the last week, in parallel per
+package, with the checks in [AGENTS.md](AGENTS.md). It fixes what it finds in pull requests, each with a test that fails
+first, merges them once CI is green, releases the connectors that changed and reports to the operator. It never changes
+the homelab; Renovate proposes the new pins there.
