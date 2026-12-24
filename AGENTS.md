@@ -16,5 +16,3 @@ Read [README.md](README.md) first, then the README and `AGENTS.md` of the connec
   small, or in a follow-up pull request when it is not, each with a test that fails first.
 - Before merging, `go test -race ./...`, `staticcheck ./...` and `govulncheck ./...` pass in every module the change
   touches, and CI is green.
-- A weekly review session reviews the week's changes the same way, fixes what it finds in pull requests and releases
-  them; see [README.md](README.md#reviews).
