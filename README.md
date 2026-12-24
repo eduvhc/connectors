@@ -39,7 +39,9 @@ named after the service, with the same parts inside.
 cd teams && go vet ./... && go test ./...
 ```
 
-CI runs `gofmt`, `go vet` and `go test` in every module on each pull request.
+CI runs `gofmt`, `go vet` and `go test` in every module on each pull request. `.githooks/pre-push` runs the same checks,
+with the race detector, before each push: turn it on once per clone with `git config core.hooksPath .githooks`. The
+private `connectors-private` repository has no CI and uses this hook from a `connectors` clone next to it.
 
 ## Release
 

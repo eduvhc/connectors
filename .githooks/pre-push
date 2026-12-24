@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+long=$(git ls-files '*.go' | xargs wc -l | awk '$2 != "total" && $1 > 200')
+if [ -n "$long" ]; then
+  echo "Go files over 200 lines:"
+  echo "$long"
+  exit 1
+fi
+for module in $(go list -m -f '{{.Dir}}'); do
+  (
+    cd "$module"
+    unformatted=$(gofmt -l .)
+    if [ -n "$unformatted" ]; then
+      echo "Not gofmt-formatted:"
+      echo "$unformatted"
+      exit 1
+    fi
+    go vet ./...
+    go test -race ./...
+  )
+done
